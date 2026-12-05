@@ -85,3 +85,14 @@ def test_a_delivery_fee_is_waived_only_when_the_order_clears_the_minimum():
     [order] = large.orders
     assert (order.delivered_by, order.fee_cents) == ("Instacart+", 0)
     assert large.total_cents == 1100
+
+
+def test_a_free_delivery_minimum_of_zero_never_waives_the_fee():
+    prime = Subscription(
+        "Prime", ("Market Basket",), 500, free_delivery_minimum_cents=0, markup_percent=0
+    )
+    prices = priced(FAR_MARKET_BASKET, eggs=25, milk=400)
+    plan = cheapest_plan([EGGS, MILK], prices, [FAR_MARKET_BASKET], [prime], 1200, 2)
+    [order] = plan.orders
+    assert (order.delivered_by, order.fee_cents) == ("Prime", 500)
+    assert plan.total_cents == 1600

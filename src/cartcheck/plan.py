@@ -151,6 +151,8 @@ def cheapest_plan(
             delivered[i, s].cents * var for (i, s), var in by_delivery.items() if s == store
         )
         problem += order_cents >= subscription.free_delivery_minimum_cents * waived[store]
+        if subscription.free_delivery_minimum_cents == 0:
+            problem += waived[store] == 0
     problem += pulp.lpSum(visit.values()) + pulp.lpSum(deliver.values()) <= max_stops
 
     stats = problem.solve(pulp.COIN_CMD(msg=False))
