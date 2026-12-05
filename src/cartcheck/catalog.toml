@@ -1,0 +1,647 @@
+# The staples CartCheck tracks.
+# unit: what prices are per (ct, lb or gal). shelf_life_days: a rough guide for how long it keeps.
+# bls_series and bls_size: the BLS U.S. city average price series and the amount that price buys.
+# dunnhumby: the (product_category, product_type) pairs in The Complete Journey that count as it.
+
+[[items]]
+id = "eggs"
+name = "eggs, large"
+unit = "ct"
+shelf_life_days = 35
+bls_series = "APU0000708111"
+bls_size = "12 CT"
+dunnhumby = [
+    ["EGGS", "EGGS - LARGE"],
+]
+
+[[items]]
+id = "milk"
+name = "milk"
+unit = "gal"
+shelf_life_days = 10
+bls_series = "APU0000709112"
+bls_size = "1 GAL"
+dunnhumby = [
+    ["FLUID MILK PRODUCTS", "FLUID MILK WHITE ONLY"],
+    ["REFRIGERATED", "FLUID MILK"],
+]
+
+[[items]]
+id = "butter"
+name = "butter"
+unit = "lb"
+shelf_life_days = 90
+bls_series = "APU0000FS1101"
+bls_size = "1 LB"
+dunnhumby = [
+    ["BUTTER", "BUTTER"],
+]
+
+[[items]]
+id = "cheddar"
+name = "cheddar cheese"
+unit = "lb"
+shelf_life_days = 30
+bls_series = "APU0000710212"
+bls_size = "1 LB"
+dunnhumby = [
+    ["CHEESE", "NATURAL CHEESE EXACT WT CHUNKS"],
+]
+
+[[items]]
+id = "shredded_cheese"
+name = "shredded cheese"
+unit = "lb"
+shelf_life_days = 30
+dunnhumby = [
+    ["CHEESE", "SHREDDED CHEESE"],
+]
+
+[[items]]
+id = "cream_cheese"
+name = "cream cheese"
+unit = "lb"
+shelf_life_days = 30
+dunnhumby = [
+    ["CHEESE", "CREAM CHEESE"],
+]
+
+[[items]]
+id = "yogurt"
+name = "yogurt"
+unit = "lb"
+shelf_life_days = 21
+bls_series = "APU0000FJ4101"
+bls_size = "8 OZ"
+dunnhumby = [
+    ["YOGURT", "YOGURT NOT MULTI-PACKS"],
+    ["REFRIGERATED", "YOGURT"],
+]
+
+[[items]]
+id = "sour_cream"
+name = "sour cream"
+unit = "lb"
+shelf_life_days = 21
+dunnhumby = [
+    ["MILK BY-PRODUCTS", "SOUR CREAMS"],
+]
+
+[[items]]
+id = "soy_milk"
+name = "soy or oat milk"
+unit = "gal"
+shelf_life_days = 10
+dunnhumby = [
+    ["REFRIGERATED", "SOY/RICE MILK"],
+]
+
+[[items]]
+id = "orange_juice"
+name = "orange juice"
+unit = "gal"
+shelf_life_days = 10
+dunnhumby = [
+    ["REFRGRATD JUICES/DRNKS", "DAIRY CASE 100% PURE JUICE - O"],
+]
+
+[[items]]
+id = "white_bread"
+name = "white bread"
+unit = "lb"
+shelf_life_days = 7
+bls_series = "APU0000702111"
+bls_size = "1 LB"
+dunnhumby = [
+    ["BAKED BREAD/BUNS/ROLLS", "MAINSTREAM WHITE BREAD"],
+]
+
+[[items]]
+id = "wheat_bread"
+name = "wheat bread"
+unit = "lb"
+shelf_life_days = 7
+bls_series = "APU0000702212"
+bls_size = "1 LB"
+dunnhumby = [
+    ["BAKED BREAD/BUNS/ROLLS", "MAINSTREAM WHEAT/MULTIGRAIN BR"],
+    ["BAKED BREAD/BUNS/ROLLS", "PREMIUM BREAD"],
+]
+
+[[items]]
+id = "bagels"
+name = "bagels"
+unit = "ct"
+shelf_life_days = 7
+dunnhumby = [
+    ["BAKED BREAD/BUNS/ROLLS", "BAGELS"],
+]
+
+[[items]]
+id = "tortillas"
+name = "tortillas"
+unit = "ct"
+shelf_life_days = 14
+dunnhumby = [
+    ["HISPANIC", "MEXICAN SOFT TORTILLAS AND WRA"],
+    ["BAKED BREAD/BUNS/ROLLS", "PITA/TORTILLAS"],
+]
+
+[[items]]
+id = "rice"
+name = "rice"
+unit = "lb"
+shelf_life_days = 365
+bls_series = "APU0000701312"
+bls_size = "1 LB"
+dunnhumby = [
+    ["DRY BN/VEG/POTATO/RICE", "RICE - DRY BAG AND BOX"],
+]
+
+[[items]]
+id = "pasta"
+name = "pasta"
+unit = "lb"
+shelf_life_days = 365
+bls_series = "APU0000701322"
+bls_size = "1 LB"
+dunnhumby = [
+    ["DRY NOODLES/PASTA", "SPAGHETTI DRY"],
+    ["DRY NOODLES/PASTA", "MACARONI DRY"],
+]
+
+[[items]]
+id = "ramen"
+name = "ramen"
+unit = "ct"
+shelf_life_days = 365
+dunnhumby = [
+    ["SOUP", "RAMEN NOODLES/RAMEN CUPS"],
+]
+
+[[items]]
+id = "cereal"
+name = "cold cereal"
+unit = "lb"
+shelf_life_days = 180
+dunnhumby = [
+    ["COLD CEREAL", "ADULT CEREAL"],
+    ["COLD CEREAL", "ALL FAMILY CEREAL"],
+    ["COLD CEREAL", "KIDS CEREAL"],
+]
+
+[[items]]
+id = "oatmeal"
+name = "oatmeal"
+unit = "lb"
+shelf_life_days = 365
+dunnhumby = [
+    ["HOT CEREAL", "STANDARD OATMEAL"],
+    ["HOT CEREAL", "INSTANT OATMEAL"],
+]
+
+[[items]]
+id = "flour"
+name = "flour"
+unit = "lb"
+shelf_life_days = 365
+bls_series = "APU0000701111"
+bls_size = "1 LB"
+dunnhumby = [
+    ["FLOUR & MEALS", "FLOUR: WHITE & SELF RISING"],
+]
+
+[[items]]
+id = "sugar"
+name = "sugar"
+unit = "lb"
+shelf_life_days = 730
+bls_series = "APU0000715211"
+bls_size = "1 LB"
+dunnhumby = [
+    ["SUGARS/SWEETNERS", "SUGAR"],
+]
+
+[[items]]
+id = "chicken_breast"
+name = "chicken breast, boneless"
+unit = "lb"
+shelf_life_days = 3
+bls_series = "APU0000FF1101"
+bls_size = "1 LB"
+dunnhumby = [
+    ["CHICKEN", "CHICKEN BREAST BONELESS"],
+]
+
+[[items]]
+id = "chicken_thighs"
+name = "chicken thighs"
+unit = "lb"
+shelf_life_days = 3
+dunnhumby = [
+    ["CHICKEN", "CHICKEN THIGHS"],
+]
+
+[[items]]
+id = "whole_chicken"
+name = "whole chicken"
+unit = "lb"
+shelf_life_days = 3
+bls_series = "APU0000706111"
+bls_size = "1 LB"
+dunnhumby = [
+    ["CHICKEN", "WHOLE CHICKEN (ROASTERS/FRYER)"],
+]
+
+[[items]]
+id = "ground_beef"
+name = "ground beef"
+unit = "lb"
+shelf_life_days = 3
+bls_series = "APU0000703112"
+bls_size = "1 LB"
+dunnhumby = [
+    ["BEEF", "GRND/PATTY - BEEF"],
+]
+
+[[items]]
+id = "bacon"
+name = "bacon"
+unit = "lb"
+shelf_life_days = 14
+bls_series = "APU0000704111"
+bls_size = "1 LB"
+dunnhumby = [
+    ["BACON", "ECONOMY"],
+    ["BACON", "PREMIUM"],
+    ["BACON", "BETTER FOR YOU"],
+]
+
+[[items]]
+id = "deli_turkey"
+name = "deli turkey"
+unit = "lb"
+shelf_life_days = 7
+dunnhumby = [
+    ["DELI MEATS", "MEAT: TURKEY BULK"],
+]
+
+[[items]]
+id = "canned_tuna"
+name = "canned tuna"
+unit = "lb"
+shelf_life_days = 730
+dunnhumby = [
+    ["SEAFOOD - SHELF STABLE", "TUNA"],
+]
+
+[[items]]
+id = "frozen_shrimp"
+name = "frozen shrimp"
+unit = "lb"
+shelf_life_days = 180
+dunnhumby = [
+    ["SEAFOOD - FROZEN", "SEAFOOD-FRZ-IQF RAW SHRIMP RW"],
+]
+
+[[items]]
+id = "tofu"
+name = "tofu"
+unit = "lb"
+shelf_life_days = 21
+dunnhumby = [
+    ["REFRIGERATED", "TOFU"],
+]
+
+[[items]]
+id = "bananas"
+name = "bananas"
+unit = "lb"
+shelf_life_days = 7
+bls_series = "APU0000711211"
+bls_size = "1 LB"
+dunnhumby = [
+    ["TROPICAL FRUIT", "BANANAS"],
+]
+
+[[items]]
+id = "apples"
+name = "apples"
+unit = "lb"
+shelf_life_days = 30
+dunnhumby = [
+    ["APPLES", "APPLES GALA (BULK&BAG)"],
+    ["APPLES", "APPLES RED DELICIOUS (BULK&BAG"],
+    ["APPLES", "APPLES GOLD DELICIOUS (BULK&BA"],
+    ["APPLES", "APPLES OTHER (BULK&BAG)"],
+]
+
+[[items]]
+id = "oranges"
+name = "oranges"
+unit = "lb"
+shelf_life_days = 21
+bls_series = "APU0000711311"
+bls_size = "1 LB"
+dunnhumby = [
+    ["CITRUS", "ORANGES NAVELS ALL"],
+]
+
+[[items]]
+id = "lemons"
+name = "lemons"
+unit = "lb"
+shelf_life_days = 21
+bls_series = "APU0000711412"
+bls_size = "1 LB"
+dunnhumby = [
+    ["CITRUS", "LEMONS"],
+]
+
+[[items]]
+id = "strawberries"
+name = "strawberries"
+unit = "lb"
+shelf_life_days = 5
+bls_series = "APU0000711415"
+bls_size = "12 OZ"
+dunnhumby = [
+    ["BERRIES", "STRAWBERRIES"],
+]
+
+[[items]]
+id = "blueberries"
+name = "blueberries"
+unit = "lb"
+shelf_life_days = 7
+dunnhumby = [
+    ["BERRIES", "BLUEBERRIES"],
+]
+
+[[items]]
+id = "grapes"
+name = "grapes"
+unit = "lb"
+shelf_life_days = 7
+dunnhumby = [
+    ["GRAPES", "GRAPES RED"],
+]
+
+[[items]]
+id = "avocados"
+name = "avocados"
+unit = "ct"
+shelf_life_days = 5
+dunnhumby = [
+    ["TROPICAL FRUIT", "AVOCADO"],
+]
+
+[[items]]
+id = "potatoes"
+name = "potatoes"
+unit = "lb"
+shelf_life_days = 30
+bls_series = "APU0000712112"
+bls_size = "1 LB"
+dunnhumby = [
+    ["POTATOES", "POTATOES RUSSET (BULK&BAG)"],
+    ["POTATOES", "POTATOES RED (BULK&BAG)"],
+]
+
+[[items]]
+id = "onions"
+name = "onions"
+unit = "lb"
+shelf_life_days = 30
+dunnhumby = [
+    ["ONIONS", "ONIONS YELLOW (BULK&BAG)"],
+    ["ONIONS", "ONIONS WHITE (BULK&BAG)"],
+    ["ONIONS", "ONIONS SWEET (BULK&BAG)"],
+]
+
+[[items]]
+id = "tomatoes"
+name = "tomatoes"
+unit = "lb"
+shelf_life_days = 7
+bls_series = "APU0000712311"
+bls_size = "1 LB"
+dunnhumby = [
+    ["TOMATOES", "TOMATOES VINE RIPE BULK"],
+    ["TOMATOES", "TOMATOES VINE RIPE PKG"],
+    ["TOMATOES", "ROMA TOMATOES (BULK/PKG)"],
+]
+
+[[items]]
+id = "lettuce"
+name = "lettuce"
+unit = "lb"
+shelf_life_days = 7
+bls_series = "APU0000712211"
+bls_size = "1 LB"
+dunnhumby = [
+    ["VEGETABLES SALAD", "VARIETY LETTUCE"],
+]
+
+[[items]]
+id = "salad_mix"
+name = "bagged salad"
+unit = "lb"
+shelf_life_days = 5
+dunnhumby = [
+    ["SALAD MIX", "BLENDS"],
+    ["SALAD MIX", "REGULAR GARDEN"],
+    ["ORGANICS FRUIT & VEGETABLES", "ORGANIC SALAD MIX"],
+]
+
+[[items]]
+id = "spinach"
+name = "spinach"
+unit = "lb"
+shelf_life_days = 5
+dunnhumby = [
+    ["SALAD MIX", "SALAD SPINACH"],
+]
+
+[[items]]
+id = "carrots"
+name = "carrots"
+unit = "lb"
+shelf_life_days = 21
+dunnhumby = [
+    ["CARROTS", "CARROTS BAGGED"],
+    ["CARROTS", "CARROTS MINI PEELED"],
+]
+
+[[items]]
+id = "broccoli"
+name = "broccoli"
+unit = "lb"
+shelf_life_days = 7
+dunnhumby = [
+    ["BROCCOLI/CAULIFLOWER", "BROCCOLI WHOLE&CROWNS"],
+]
+
+[[items]]
+id = "bell_peppers"
+name = "bell peppers"
+unit = "lb"
+shelf_life_days = 7
+dunnhumby = [
+    ["PEPPERS-ALL", "PEPPERS GREEN BELL"],
+    ["PEPPERS-ALL", "PEPPERS RED BELL"],
+    ["PEPPERS-ALL", "PEPPERS OTHER BELL"],
+]
+
+[[items]]
+id = "cucumbers"
+name = "cucumbers"
+unit = "ct"
+shelf_life_days = 7
+dunnhumby = [
+    ["VEGETABLES - ALL OTHERS", "CUCUMBERS"],
+]
+
+[[items]]
+id = "mushrooms"
+name = "mushrooms"
+unit = "lb"
+shelf_life_days = 7
+dunnhumby = [
+    ["MUSHROOMS", "MUSHROOMS W/WHOLE PKG"],
+    ["MUSHROOMS", "MUSHROOMS WHITE SLICED PKG"],
+]
+
+[[items]]
+id = "peanut_butter"
+name = "peanut butter"
+unit = "lb"
+shelf_life_days = 180
+dunnhumby = [
+    ["PNT BTR/JELLY/JAMS", "PEANUT BUTTER"],
+]
+
+[[items]]
+id = "pasta_sauce"
+name = "pasta sauce"
+unit = "lb"
+shelf_life_days = 365
+dunnhumby = [
+    ["PASTA SAUCE", "MAINSTREAM"],
+    ["PASTA SAUCE", "PREMIUM"],
+    ["PASTA SAUCE", "VALUE"],
+]
+
+[[items]]
+id = "canned_beans"
+name = "canned beans"
+unit = "lb"
+shelf_life_days = 730
+dunnhumby = [
+    ["BEANS - CANNED GLASS & MW", "VARIETY BEANS - KIDNEY PINTO"],
+]
+
+[[items]]
+id = "canned_tomatoes"
+name = "canned tomatoes"
+unit = "lb"
+shelf_life_days = 730
+dunnhumby = [
+    ["VEGETABLES - SHELF STABLE", "TOMATOES: STEWED/DICED/CRMD"],
+    ["VEGETABLES - SHELF STABLE", "TOMATOES WHOLE"],
+]
+
+[[items]]
+id = "olive_oil"
+name = "olive oil"
+unit = "gal"
+shelf_life_days = 540
+dunnhumby = [
+    ["SHORTENING/OIL", "OLIVE OIL"],
+]
+
+[[items]]
+id = "vegetable_oil"
+name = "vegetable oil"
+unit = "gal"
+shelf_life_days = 365
+dunnhumby = [
+    ["SHORTENING/OIL", "VEGETABLE/SALAD OIL"],
+    ["SHORTENING/OIL", "CANOLA OILS"],
+]
+
+[[items]]
+id = "coffee"
+name = "ground coffee"
+unit = "lb"
+shelf_life_days = 90
+bls_series = "APU0000717311"
+bls_size = "1 LB"
+dunnhumby = [
+    ["COFFEE", "GROUND COFFEE"],
+]
+
+[[items]]
+id = "frozen_vegetables"
+name = "frozen vegetables"
+unit = "lb"
+shelf_life_days = 240
+dunnhumby = [
+    ["FRZN VEGETABLE/VEG DSH", "FRZN BAGGED VEGETABLES - PLAIN"],
+    ["FRZN VEGETABLE/VEG DSH", "FRZN BAGGED VEGETABLES- VALUE"],
+    ["FROZEN", "FROZEN VEGETABLES"],
+]
+
+[[items]]
+id = "frozen_pizza"
+name = "frozen pizza"
+unit = "ct"
+shelf_life_days = 180
+dunnhumby = [
+    ["FROZEN PIZZA", "PIZZA/TRADITIONAL"],
+    ["FROZEN PIZZA", "PIZZA/ECONOMY"],
+    ["FROZEN PIZZA", "PIZZA/PREMIUM"],
+]
+
+[[items]]
+id = "ice_cream"
+name = "ice cream"
+unit = "gal"
+shelf_life_days = 60
+bls_series = "APU0000710411"
+bls_size = "1/2 GAL"
+dunnhumby = [
+    ["ICE CREAM/MILK/SHERBTS", "TRADITIONAL"],
+    ["ICE CREAM/MILK/SHERBTS", "PREMIUM"],
+]
+
+[[items]]
+id = "potato_chips"
+name = "potato chips"
+unit = "lb"
+shelf_life_days = 60
+bls_series = "APU0000718311"
+bls_size = "16 OZ"
+dunnhumby = [
+    ["BAG SNACKS", "POTATO CHIPS"],
+]
+
+[[items]]
+id = "tortilla_chips"
+name = "tortilla chips"
+unit = "lb"
+shelf_life_days = 60
+dunnhumby = [
+    ["BAG SNACKS", "TORTILLA/NACHO CHIPS"],
+]
+
+[[items]]
+id = "soda"
+name = "soda, 2 liter"
+unit = "gal"
+shelf_life_days = 180
+bls_series = "APU0000FN1101"
+bls_size = "2 L"
+dunnhumby = [
+    ["SOFT DRINKS", "SFT DRNK 2 LITER BTL CARB INCL"],
+]

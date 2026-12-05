@@ -1,0 +1,28 @@
+# BLS average price series (U.S. city average) checked against the BLS public API on 2026-12-05.
+# Each one returned data through September or October 2026. Format: series id, then what it prices.
+APU0000708111  eggs, grade A, large, per doz
+APU0000709112  milk, fresh, whole, fortified, per gal
+APU0000FS1101  butter, salted, grade AA, stick, per lb
+APU0000710212  cheddar cheese, natural, per lb
+APU0000FJ4101  yogurt, per 8 oz
+APU0000702111  bread, white, pan, per lb
+APU0000702212  bread, whole wheat, pan, per lb
+APU0000701312  rice, white, long grain, uncooked, per lb
+APU0000701322  spaghetti and macaroni, per lb
+APU0000701111  flour, white, all purpose, per lb
+APU0000715211  sugar, white, per lb
+APU0000FF1101  chicken breast, boneless, per lb
+APU0000706111  chicken, fresh, whole, per lb
+APU0000703112  ground beef, 100% beef, per lb
+APU0000704111  bacon, sliced, per lb
+APU0000711211  bananas, per lb
+APU0000711311  oranges, navel, per lb
+APU0000711412  lemons, per lb
+APU0000711415  strawberries, dry pint, per 12 oz
+APU0000712112  potatoes, white, per lb
+APU0000712311  tomatoes, field grown, per lb
+APU0000712211  lettuce, iceberg, per lb
+APU0000717311  coffee, 100%, ground roast, per lb
+APU0000710411  ice cream, prepackaged, bulk, regular, per 1/2 gal
+APU0000718311  potato chips, per 16 oz
+APU0000FN1101  all soft drinks, per 2 liters
