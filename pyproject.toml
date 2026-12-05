@@ -1,0 +1,47 @@
+[project]
+name = "cartcheck"
+version = "0.1.0"
+description = "Reads grocery receipts and plans the cheapest weekly shop across nearby stores."
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Dhruv Dubey", email = "dd.dhruv1@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "duckdb>=2.0.1",
+    "numpy>=2.5.5",
+    "ocrmac>=1.0.1 ; sys_platform == 'darwin'",
+    "ollama>=0.6.5",
+    "pandas>=3.1.2",
+    "pulp>=4.3.1",
+    "pydantic>=2.14.4",
+    "pyreadr>=0.5.9",
+    "scipy>=1.18.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pillow>=13.0.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "real_ocr: reads a drawn receipt with Apple Vision (macOS only)",
+    "real_model: asks the local model through Ollama",
+]
+# The real OCR and model tests run only when asked for, e.g. `pytest -m real_model`.
+addopts = "-m 'not real_ocr and not real_model'"

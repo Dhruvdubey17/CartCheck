@@ -1,0 +1,14 @@
+# Copy this file to data/config.toml and edit it. Nothing in data/ is ever committed.
+# Money is in whole cents.
+
+[[people]]
+name = "alex"
+shop_day = "sunday"
+subscriptions = []
+cents_per_hour = 1500  # what an hour of this person's time is worth
+
+[[stores]]
+chain = "Market Basket"
+branch = "Somerville"
+address = "Somerville Ave"  # text that appears on this branch's receipts
+minutes_per_stop = 45
