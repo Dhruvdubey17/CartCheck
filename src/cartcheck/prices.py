@@ -3,12 +3,14 @@
 Gives back the price in cents with an 80% range, where it came from, and when it was last seen.
 """
 
+import math
 from dataclasses import dataclass
 from datetime import date
 
 import numpy as np
 from scipy.optimize import minimize
 
+Z_80 = 1.2816  # an 80% range runs from the 10th to the 90th percentile of a normal
 MIN_REPEAT_SIGHTINGS = 10  # two parameters need more than a handful of prediction errors
 
 
@@ -23,6 +25,19 @@ class Level:
     mean: float  # log cents per catalog unit
     variance: float
     last_seen: date
+
+
+# item id -> (chain, branch) -> [(day, log cents per catalog unit)], by day, regular prices only
+type Sightings = dict[str, dict[tuple[str, str], list[tuple[date, float]]]]
+
+
+@dataclass(frozen=True)
+class Price:
+    cents: int  # per catalog unit
+    low_cents: int  # 10th percentile
+    high_cents: int  # 90th percentile
+    source: str
+    last_seen: date | None
 
 
 def predictive_variance(level: Level, day: date, noise: Noise) -> float:
@@ -81,3 +96,20 @@ def fit_noise(histories: list[list[tuple[date, float]]]) -> Noise:
         bounds=[(-30, 2), (-30, 2)],
     )
     return Noise(*(float(value) for value in np.exp(fit.x)))
+
+
+def price_today(
+    item_id: str, store: tuple[str, str], today: date, sightings: Sightings, noise: Noise
+) -> Price | None:
+    here = sightings.get(item_id, {}).get(store)
+    if not here:
+        return None
+    level = run_filter(here, noise)
+    half_width = Z_80 * math.sqrt(predictive_variance(level, today, noise))
+    return Price(
+        cents=round(math.exp(level.mean)),
+        low_cents=round(math.exp(level.mean - half_width)),
+        high_cents=round(math.exp(level.mean + half_width)),
+        source="seen here",
+        last_seen=level.last_seen,
+    )
