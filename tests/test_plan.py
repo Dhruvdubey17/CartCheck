@@ -4,7 +4,7 @@ import pytest
 
 from cartcheck.cycles import RunOut
 from cartcheck.needs import Need
-from cartcheck.plan import Store, Subscription, cheapest_plan
+from cartcheck.plan import Store, Subscription, cheapest_plan, plan_week
 from cartcheck.prices import Price
 
 DAY = date(2026, 11, 20)
@@ -129,3 +129,26 @@ def test_a_delivered_item_costs_the_markup_more_and_the_marked_up_order_meets_th
 def test_an_item_no_store_has_a_price_for_is_an_error_that_names_it():
     with pytest.raises(ValueError, match="milk"):
         cheapest_plan([EGGS, MILK], priced(MARKET_BASKET, eggs=25), [MARKET_BASKET], [], 0, 2)
+
+
+# Star Market is the cheapest single store (750 against 800), but eggs are cheaper at Market Basket.
+SPLIT_PRICES = priced(MARKET_BASKET, eggs=25, milk=250) | priced(STAR_MARKET, eggs=30, milk=195)
+
+
+def test_max_stops_of_one_matches_the_single_store_comparison():
+    week = plan_week([EGGS, MILK], SPLIT_PRICES, [MARKET_BASKET, STAR_MARKET], [], 0, 1)
+    assert week.by_stops == (week.single_store,)
+    assert [order.chain for order in week.single_store.orders] == ["Star Market"]
+    assert week.single_store.total_cents == 750
+
+
+def test_the_week_is_solved_again_for_each_number_of_stops_up_to_the_cap():
+    week = plan_week([EGGS, MILK], SPLIT_PRICES, [MARKET_BASKET, STAR_MARKET], [], 0, 2)
+    assert [plan.total_cents for plan in week.by_stops] == [750, 690]
+
+
+def test_the_single_store_comparison_is_in_person_even_for_a_subscriber():
+    prices = priced(FAR_MARKET_BASKET, eggs=25)
+    week = plan_week([EGGS], prices, [FAR_MARKET_BASKET], [INSTACART], 1200, 1)
+    assert week.by_stops[0].orders[0].delivered_by == "Instacart+"
+    assert week.single_store.orders[0].delivered_by == ""

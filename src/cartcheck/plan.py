@@ -1,6 +1,7 @@
 """Plans where to buy this week's list, as an integer program over the nearby stores.
 
-Gives back the stores to use, the items at each with their price estimates, and the total.
+Gives back the stores to use, the items at each with their price estimates, the total with its
+range, and the cheapest single store for comparison.
 """
 
 from dataclasses import dataclass
@@ -57,6 +58,12 @@ class Plan:
     low_cents: int
     high_cents: int
     time_cents: int  # what the stops' minutes are worth at the person's cents per hour
+
+
+@dataclass(frozen=True)
+class WeekPlan:
+    by_stops: tuple[Plan | None, ...]  # the cheapest plan with at most 1, 2, ... max_stops stops
+    single_store: Plan | None  # the cheapest one store for the whole list, in person
 
 
 def priced_line(need: Need, price: Price, markup_percent: int) -> Line:
@@ -185,4 +192,23 @@ def cheapest_plan(
         low_cents=sum(line.low_cents for line in every_line) + fees,
         high_cents=sum(line.high_cents for line in every_line) + fees,
         time_cents=round(time_cents),
+    )
+
+
+def plan_week(
+    needs: list[Need],
+    prices: Prices,
+    stores: list[Store],
+    subscriptions: list[Subscription],
+    cents_per_hour: int,
+    max_stops: int,
+) -> WeekPlan:
+    """Solves again for each number of stops, so the output can say what one more stop saves."""
+    return WeekPlan(
+        by_stops=tuple(
+            cheapest_plan(needs, prices, stores, subscriptions, cents_per_hour, stops)
+            for stops in range(1, max_stops + 1)
+        ),
+        # Same estimates and value of time, one store, no delivery.
+        single_store=cheapest_plan(needs, prices, stores, [], cents_per_hour, 1),
     )
