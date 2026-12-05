@@ -142,6 +142,24 @@ def fit_noise(histories: list[list[tuple[date, float]]]) -> Noise:
     return Noise(*(float(value) for value in np.exp(fit.x)))
 
 
+def fit_noises(sightings: Sightings, item_ids: list[str]) -> dict[str, Noise]:
+    """q and r for each item. One with too few repeat sightings gets the median q and the median r
+    of the items that could be fit."""
+    fitted = {}
+    for item_id in item_ids:
+        try:
+            fitted[item_id] = fit_noise(list(sightings.get(item_id, {}).values()))
+        except ValueError:
+            continue
+    if not fitted:
+        raise ValueError("No item has enough public price sightings. Run cartcheck fetch first.")
+    median = Noise(
+        q=float(np.median([noise.q for noise in fitted.values()])),
+        r=float(np.median([noise.r for noise in fitted.values()])),
+    )
+    return {item_id: fitted.get(item_id, median) for item_id in item_ids}
+
+
 def price_from_sightings(
     sightings: list[tuple[date, float]], today: date, noise: Noise, source: str
 ) -> Price:
@@ -218,3 +236,21 @@ def price_today(
         source=source,
         last_seen=None,
     )
+
+
+def prices_at(
+    item_ids: list[str],
+    stores: list[tuple[str, str]],
+    today: date,
+    sightings: Sightings,
+    noises: dict[str, Noise],
+    bls_cents: dict[str, int],
+) -> dict[tuple[str, tuple[str, str]], Price]:
+    """Today's price of each item at each store, for the pairs some source can price."""
+    prices = {}
+    for item_id in item_ids:
+        for store in stores:
+            price = price_today(item_id, store, today, sightings, noises[item_id], bls_cents)
+            if price is not None:
+                prices[item_id, store] = price
+    return prices

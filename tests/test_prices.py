@@ -10,10 +10,12 @@ from cartcheck.prices import (
     Level,
     Noise,
     fit_noise,
+    fit_noises,
     kalman_step,
     load_bls_cents,
     load_sightings,
     price_today,
+    prices_at,
     run_filter,
 )
 from cartcheck.receipt import LineItem, Receipt
@@ -186,3 +188,45 @@ def test_the_bls_price_is_the_latest_month_in_cents_per_catalog_unit():
         con.execute("INSERT INTO bls_prices VALUES (?, ?, ?)", [series, month, cents])
 
     assert load_bls_cents(con, load_catalog()) == {"eggs": 30, "milk": 410}
+
+
+def every_two_weeks(cents: list[int]) -> list[tuple[date, float]]:
+    return [(DAY + timedelta(days=14 * i), math.log(c)) for i, c in enumerate(cents)]
+
+
+def test_an_item_too_sparse_to_fit_gets_the_median_q_and_r_of_the_items_that_fit():
+    eggs = every_two_weeks([300, 310, 290, 300, 320, 300, 305, 300, 295, 300, 330, 300])
+    milk = every_two_weeks([349, 349, 359, 349, 349, 339, 349, 349, 369, 349, 349])
+    rice = every_two_weeks([199, 249, 199, 179, 199, 229, 199, 199, 189, 199, 209])
+    sightings = {
+        "eggs": {BACK_BAY: eggs},
+        "milk": {BACK_BAY: milk},
+        "rice": {BACK_BAY: rice},
+        "coffee": {BACK_BAY: every_two_weeks([899, 949])},
+    }
+
+    noises = fit_noises(sightings, ["eggs", "milk", "rice", "coffee", "tofu"])
+
+    fitted = [fit_noise([eggs]), fit_noise([milk]), fit_noise([rice])]
+    assert [noises["eggs"], noises["milk"], noises["rice"]] == fitted
+    median = Noise(q=sorted(n.q for n in fitted)[1], r=sorted(n.r for n in fitted)[1])
+    assert noises["coffee"] == median
+    assert noises["tofu"] == median
+
+
+def test_noise_with_no_item_to_fit_from_is_an_error():
+    with pytest.raises(ValueError, match="fetch"):
+        fit_noises({"coffee": {BACK_BAY: every_two_weeks([899, 949])}}, ["coffee"])
+
+
+def test_prices_at_keeps_each_item_and_store_that_has_a_price():
+    sightings = {"eggs": {BACK_BAY: every_two_weeks([300, 310])}}
+    noises = {"eggs": NOISE, "milk": NOISE}
+    today = DAY + timedelta(days=20)
+
+    prices = prices_at(["eggs", "milk"], [BACK_BAY, FENWAY], today, sightings, noises, {})
+
+    # Fenway has no sightings at all and milk was never seen, so neither has a price.
+    assert prices == {
+        ("eggs", BACK_BAY): price_today("eggs", BACK_BAY, today, sightings, NOISE, {})
+    }
