@@ -14,7 +14,7 @@ dependencies = [
     "ocrmac>=1.0.1 ; sys_platform == 'darwin'",
     "ollama>=0.6.5",
     "pandas>=3.1.2",
-    "pulp>=4.3.1",
+    "pulp[cbc]>=4.3.1",
     "pydantic>=2.14.4",
     "pyreadr>=0.5.9",
     "scipy>=1.18.1",

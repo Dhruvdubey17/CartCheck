@@ -38,7 +38,7 @@ dependencies = [
     { name = "ocrmac", marker = "sys_platform == 'darwin'" },
     { name = "ollama" },
     { name = "pandas" },
-    { name = "pulp" },
+    { name = "pulp", extra = ["cbc"] },
     { name = "pydantic" },
     { name = "pyreadr" },
     { name = "scipy" },
@@ -58,7 +58,7 @@ requires-dist = [
     { name = "ocrmac", marker = "sys_platform == 'darwin'", specifier = ">=1.0.1" },
     { name = "ollama", specifier = ">=0.6.5" },
     { name = "pandas", specifier = ">=3.1.2" },
-    { name = "pulp", specifier = ">=4.3.1" },
+    { name = "pulp", extras = ["cbc"], specifier = ">=4.3.1" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyreadr", specifier = ">=0.5.9" },
     { name = "scipy", specifier = ">=1.18.1" },
@@ -69,6 +69,18 @@ dev = [
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
+]
+
+[[package]]
+name = "cbcbox"
+version = "2.929"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/9e/c41844f3a746500b88982817233f3f2f4fa6d3a554cedb9222bac9efcbea/cbcbox-2.929-py3-none-macosx_15_0_arm64.whl", hash = "sha256:610fd250f737b19f599d56cca299682a4519472b3ff6a13044502eb71e03931e", size = 59626733, upload-time = "2026-03-23T15:28:20.758Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/08/172af0d618ede8668862ae9c83ffcd929bc966610c1ce357b268edb33645/cbcbox-2.929-py3-none-macosx_15_0_x86_64.whl", hash = "sha256:b369071081176fd55ba9d104c2f2330133c36f0264ebe0215c50a366f290a050", size = 87883726, upload-time = "2026-03-23T15:28:24.874Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/c7/a57493dd959a57dcb8dc31aeef468c0e95d066d4bbf8fc59f9dda3a1fd97/cbcbox-2.929-py3-none-manylinux2014_aarch64.whl", hash = "sha256:62841ab4ed4e1c368bcba8d62c66cd7dd03f3dfaf1ecf4a01c6385a122d1946e", size = 145740150, upload-time = "2026-03-23T15:28:29.617Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/86/502b81d060603e1016a8cb471064e4e65d8009c2feed60ea878b8513a728/cbcbox-2.929-py3-none-manylinux2014_x86_64.whl", hash = "sha256:a57a403cc44fb2af0aa53cb790a7642390f1836a5ff6a7a0b31b30eb6597e3e0", size = 181208771, upload-time = "2026-03-23T15:28:35.544Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/85/2fef9c7c3054ebfb9b0e84fabbeac776a18514b025efa5abd768c889f560/cbcbox-2.929-py3-none-win_amd64.whl", hash = "sha256:0a91420befb965ec1763aab62d7908d3a89a51af845e2a4e05c09d99a67f1151", size = 135305901, upload-time = "2026-03-23T15:28:42.021Z" },
 ]
 
 [[package]]
@@ -366,6 +378,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/89/53/76224e4a276a05c9c866ad3f382fa7c7c555587dbdbf82a47fd879f71e9d/pulp-4.3.1-cp315-cp315t-musllinux_1_2_armv7l.whl", hash = "sha256:1b2845947c93e374e2e13578873cfff61f73ce3e59f2809951a597fcac5b0aa2", size = 1060107, upload-time = "2026-11-19T11:09:39.846Z" },
     { url = "https://files.pythonhosted.org/packages/bb/43/a0c7783d0cf5a32faa8c02bb2b893d263e63cacfddfae9462928b15d7b75/pulp-4.3.1-cp315-cp315t-musllinux_1_2_i686.whl", hash = "sha256:3f44cfc5ff36a71d4a8bfb3866b0d60b67d44a75e4cf0e9f7b5c6f7e749099d5", size = 1027755, upload-time = "2026-11-19T11:09:41.286Z" },
     { url = "https://files.pythonhosted.org/packages/8e/a8/cd16ed6d3e8d77b72fcb87ba66c1361db5e0a9407e250267f9770042fdc6/pulp-4.3.1-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:4ea6c65fa5d1a3810facfd2f426e8bdd03ce15a244f1970a99ce952f6cbeade7", size = 991253, upload-time = "2026-11-19T11:09:42.612Z" },
+]
+
+[package.optional-dependencies]
+cbc = [
+    { name = "cbcbox" },
 ]
 
 [[package]]
