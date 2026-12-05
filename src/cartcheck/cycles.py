@@ -5,10 +5,11 @@ Gives back the run-out date with an 80% range.
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from itertools import pairwise
 
 import numpy as np
+from scipy.stats import betaprime
 
 
 def days_per_pack(purchases: list[tuple[date, int]]) -> list[float]:
@@ -55,3 +56,26 @@ def population_prior(days_by_person: list[list[float]]) -> Prior:
 def update(prior: Prior, days: list[float]) -> Prior:
     """The conjugate update of the rate's prior with one person's days per pack."""
     return Prior(k=prior.k, a=prior.a + len(days) * prior.k, b=prior.b + sum(days))
+
+
+@dataclass(frozen=True)
+class RunOut:
+    median: date
+    low: date  # 10th percentile
+    high: date  # 90th percentile
+
+
+def predict_run_out(
+    purchases: list[tuple[date, int]], prior: Prior, still_have_on: date | None = None
+) -> RunOut:
+    """Predicts when the packs bought on the last purchase day run out."""
+    posterior = update(prior, days_per_pack(purchases))
+    last_day = max(day for day, _ in purchases)
+    packs = sum(packs for day, packs in purchases if day == last_day)
+    lasts = betaprime(posterior.k, posterior.a, scale=posterior.b * packs)
+    # Having some left on day t rules out lasting less than t. isf on the tail stays accurate.
+    left = lasts.sf((still_have_on - last_day).days) if still_have_on else 1.0
+    low, median, high = (
+        last_day + timedelta(days=round(lasts.isf((1 - q) * left))) for q in (0.1, 0.5, 0.9)
+    )
+    return RunOut(median=median, low=low, high=high)
