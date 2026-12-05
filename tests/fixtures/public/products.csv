@@ -1,0 +1,4 @@
+product_id,manufacturer_id,department,brand,product_category,product_type,package_size
+1095275,69,PRODUCE,Private,EGGS,EGGS - LARGE,1 DZ
+2000001,69,GROCERY,Private,FLUID MILK PRODUCTS,FLUID MILK WHITE ONLY,1 GA
+3000001,2,DRUG GM,National,HAIR CARE PRODUCTS,SHAMPOO,12 OZ

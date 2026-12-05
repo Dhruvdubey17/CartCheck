@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS people (
 );
 CREATE SEQUENCE IF NOT EXISTS receipt_ids;
 CREATE TABLE IF NOT EXISTS receipts (
-    id INTEGER PRIMARY KEY DEFAULT nextval('receipt_ids'),
+    id BIGINT PRIMARY KEY DEFAULT nextval('receipt_ids'),  -- dunnhumby basket ids need 64 bits
     person_id INTEGER NOT NULL,
     chain VARCHAR NOT NULL,
     branch VARCHAR NOT NULL,
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS receipts (
     total_cents INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS purchases (
-    receipt_id INTEGER NOT NULL,
+    receipt_id BIGINT NOT NULL,
     item_id VARCHAR NOT NULL,
     raw_name VARCHAR NOT NULL,
     quantity INTEGER NOT NULL,
@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS still_have (
     person_id INTEGER NOT NULL,
     item_id VARCHAR NOT NULL,
     checked_on DATE NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bls_prices (
+    series VARCHAR NOT NULL,
+    month DATE NOT NULL,
+    price_cents INTEGER NOT NULL
 );
 """
 
