@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from cartcheck.cycles import RunOut
 from cartcheck.needs import Need
 from cartcheck.plan import Store, Subscription, cheapest_plan
@@ -122,3 +124,8 @@ def test_a_delivered_item_costs_the_markup_more_and_the_marked_up_order_meets_th
     assert [(line.item_id, line.cents) for line in order.lines] == [("eggs", 330), ("milk", 715)]
     assert (order.lines[0].low_cents, order.lines[0].high_cents) == (317, 343)
     assert (order.fee_cents, plan.total_cents) == (0, 1045)
+
+
+def test_an_item_no_store_has_a_price_for_is_an_error_that_names_it():
+    with pytest.raises(ValueError, match="milk"):
+        cheapest_plan([EGGS, MILK], priced(MARKET_BASKET, eggs=25), [MARKET_BASKET], [], 0, 2)
