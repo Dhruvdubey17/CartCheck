@@ -1,0 +1,14 @@
+{
+  "households": 2047,
+  "items": 61,
+  "items_skipped": 0,
+  "held_out_gaps": 24894,
+  "mae_days": {
+    "model": 33.511,
+    "last_gap": 45.465,
+    "average_gap": 40.469
+  },
+  "range_80_coverage": 0.868,
+  "commit": "3da4846",
+  "date": "2026-12-05"
+}
