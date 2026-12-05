@@ -116,7 +116,10 @@ def cheapest_plan(
                 delivered[need.item_id, store] = priced_line(need, price, markup)
     unpriced = [need.item_id for need in needs if not any(i == need.item_id for i, _ in shelf)]
     if unpriced:
-        raise ValueError(f"no store has a price for {', '.join(unpriced)}")
+        raise ValueError(
+            f"No store has a price yet for {', '.join(unpriced)}. "
+            "Add a receipt that has it, or plan without it for now."
+        )
 
     problem = pulp.LpProblem("weekly_shop", pulp.LpMinimize)
     # Numbered names, because chain names can hold characters the solver's files don't allow.

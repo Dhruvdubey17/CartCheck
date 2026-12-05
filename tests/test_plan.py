@@ -127,7 +127,7 @@ def test_a_delivered_item_costs_the_markup_more_and_the_marked_up_order_meets_th
 
 
 def test_an_item_no_store_has_a_price_for_is_an_error_that_names_it():
-    with pytest.raises(ValueError, match="milk"):
+    with pytest.raises(ValueError, match="No store has a price yet for milk. Add a receipt"):
         cheapest_plan([EGGS, MILK], priced(MARKET_BASKET, eggs=25), [MARKET_BASKET], [], 0, 2)
 
 

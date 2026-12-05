@@ -54,7 +54,7 @@ class Config:
     stores: dict[Store, str]  # each store and the address text printed on its receipts
 
 
-def field(entry: dict, key: str, kind: type, where: str):
+def field(entry: dict, key: str, kind: type, where: str) -> str | int | list | date:
     value = entry.get(key)
     # type() rather than isinstance(), so true isn't a number and a date-time isn't a date.
     if type(value) is not kind or (kind is int and value < 0):
@@ -318,7 +318,10 @@ def print_plan(
     today: date,
     catalog: dict[str, CatalogItem],
 ) -> None:
-    """Prints the plan at the cap, the last of week.by_stops but one, and what the last saves."""
+    """Prints the plan at the cap and what one more stop would save.
+
+    week was solved for up to one stop more than the cap.
+    """
     *_, plan, one_more = week.by_stops
     max_stops = len(week.by_stops) - 1
     if plan is None:
