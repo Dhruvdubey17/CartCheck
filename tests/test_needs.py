@@ -1,12 +1,46 @@
-from datetime import date
+from datetime import date, timedelta
 
-from cartcheck.needs import next_shop_day
+from cartcheck.catalog import CatalogItem
+from cartcheck.cycles import RunOut
+from cartcheck.needs import need_for, next_shop_day
 
 SATURDAY = date(2026, 12, 5)
-SUNDAY = date(2026, 12, 6)
+SUNDAY = date(2026, 12, 6)  # the next shop; the shop after next is 2026-12-13
+EGGS = CatalogItem(id="eggs", name="eggs", unit="ct", shelf_life_days=60)
+
+
+def runs_out_on(day: date) -> RunOut:
+    return RunOut(median=day, low=day - timedelta(days=3), high=day + timedelta(days=3))
 
 
 def test_the_next_shop_day_is_the_first_day_on_or_after_today_with_the_shop_weekday():
     assert next_shop_day(SATURDAY, "sunday") == SUNDAY
     assert next_shop_day(SUNDAY, "sunday") == SUNDAY
     assert next_shop_day(SUNDAY, "saturday") == date(2026, 12, 12)
+
+
+def test_an_item_is_needed_only_when_it_runs_out_before_the_shop_after_next():
+    assert need_for(EGGS, runs_out_on(date(2026, 12, 12)), 3.0, 12.0, SUNDAY) is not None
+    assert need_for(EGGS, runs_out_on(date(2026, 12, 13)), 3.0, 12.0, SUNDAY) is None
+
+
+def test_packs_last_from_the_run_out_until_the_shop_after_next_rounded_up():
+    # Runs out on the 8th, so 5 days to cover at 2 days a pack: 2.5, rounded up to 3.
+    need = need_for(EGGS, runs_out_on(date(2026, 12, 8)), 2.0, 12.0, SUNDAY)
+    assert need.packs == 3
+    assert need.amount == 36.0
+    assert need.run_out == runs_out_on(date(2026, 12, 8))
+
+
+def test_an_item_already_out_by_the_next_shop_is_covered_from_the_shop_on():
+    # 7 days from the shop at 3 days a pack: 2.33, rounded up to 3.
+    assert need_for(EGGS, runs_out_on(date(2026, 12, 1)), 3.0, 12.0, SUNDAY).packs == 3
+
+
+def test_at_least_one_pack_is_bought():
+    assert need_for(EGGS, runs_out_on(date(2026, 12, 12)), 30.0, 12.0, SUNDAY).packs == 1
+
+
+def test_an_unknown_pack_size_counts_as_one_catalog_unit_per_pack():
+    need = need_for(EGGS, runs_out_on(date(2026, 12, 8)), 2.0, None, SUNDAY)
+    assert need.amount == 3.0
