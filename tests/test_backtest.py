@@ -3,7 +3,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from cartcheck.backtest import HALFWAY, backtest_cycles, backtest_prices
+from cartcheck.backtest import HALFWAY, backtest_cycles, backtest_plan, backtest_prices
+from cartcheck.catalog import load_catalog
 from cartcheck.cycles import population_prior, predict_run_out
 from cartcheck.db import connect
 from cartcheck.prices import Z_80, fit_noise, predictive_variance, run_filter
@@ -124,3 +125,62 @@ def test_the_price_backtest_fits_on_the_first_half_and_scores_each_later_regular
     )
     assert result["mape_percent"]["model"] == pytest.approx(100 * sum(model_errors) / 3, abs=1e-3)
     assert result["range_80_coverage"] == pytest.approx(inside / 3, abs=1e-3)
+
+
+# Shelf prices per pack at each dunnhumby store: eggs 12 ct, milk 1 gal.
+STORE_PRICES = {"1": {"eggs": 300, "milk": 400}, "2": {"eggs": 360, "milk": 300}}
+STORE_PRICES["3"] = {"eggs": 330, "milk": 330}
+SIZES = {"eggs": (12.0, "ct"), "milk": (1.0, "gal")}
+
+
+def household_trips(con, household: int, trips: list[tuple[int, str]]) -> None:
+    """One basket per trip with a pack of eggs and of milk: (days since START, store)."""
+    for day, store in trips:
+        basket = con.execute(
+            """INSERT INTO receipts (person_id, chain, branch, bought_on, total_cents)
+               VALUES ($household, 'dunnhumby', $store, $day, 700) RETURNING id""",
+            {"household": household, "store": store, "day": START + timedelta(days=day)},
+        ).fetchone()[0]
+        for item_id, cents in STORE_PRICES[store].items():
+            amount, unit = SIZES[item_id]
+            con.execute(
+                """INSERT INTO purchases
+                   VALUES ($basket, $item_id, 'p', 1, $amount, $unit, $cents, false)""",
+                {
+                    "basket": basket,
+                    "item_id": item_id,
+                    "amount": amount,
+                    "unit": unit,
+                    "cents": cents,
+                },
+            )
+
+
+def alternating(gaps: list[int], stores: str) -> list[tuple[int, str]]:
+    days = [sum(gaps[:n]) for n in range(len(gaps) + 1)]
+    return [(day, stores[n % len(stores)]) for n, day in enumerate(days)]
+
+
+def test_the_pipeline_check_plans_each_household_with_ten_baskets_at_the_busiest_stores():
+    con = connect(":memory:")
+    household_trips(con, 1, alternating([6, 8, 7, 7, 6, 8, 7, 7, 6, 8, 7], "12"))
+    household_trips(con, 2, alternating([7, 7, 8, 6, 7, 7, 8, 6, 7, 7, 8], "21"))
+    # 9 baskets at stores 1 and 2 and 2 at store 3, so household 3 isn't tried.
+    household_trips(con, 3, alternating([5, 9, 7, 8, 6, 7, 9, 6, 7, 8], "12121212133"))
+
+    # Two minutes per stop values, so the two busiest stores, 1 and 2. Time is free.
+    result = backtest_plan(con, load_catalog(), [10, 20], 0, "sunday")
+
+    # Each household needs a pack of each. Store 2 alone: 360 + 300 = 660. Eggs at store 1 and
+    # milk at store 2: 300 + 300 = 600, which is 60 / 660 = 9.091% less.
+    assert result == {
+        "label": "pipeline check on dunnhumby households, not a savings claim",
+        "stores": 2,
+        "households_tried": 2,
+        "households_with_a_plan": 2,
+        "households_with_nothing_due": 0,
+        "households_with_an_unpriced_item": 0,
+        "items_planned": 4,
+        "solver_failures": 0,
+        "difference_from_single_store_percent": {"mean": -9.091, "median": -9.091},
+    }

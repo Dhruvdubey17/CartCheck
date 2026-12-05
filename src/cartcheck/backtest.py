@@ -7,17 +7,40 @@ import json
 import math
 import subprocess
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 import duckdb
 
-from cartcheck.cycles import days_per_pack, population_prior, predict_run_out, purchase_days
-from cartcheck.prices import Z_80, Level, fit_noise, kalman_step, predictive_variance
+from cartcheck.catalog import CatalogItem
+from cartcheck.cycles import (
+    days_per_pack,
+    fit_priors,
+    population_prior,
+    predict_run_out,
+    purchase_days,
+)
+from cartcheck.needs import needs_this_week, next_shop_day
+from cartcheck.plan import Store, cheapest_plan
+from cartcheck.prices import (
+    Z_80,
+    Level,
+    Sightings,
+    fit_noise,
+    fit_noises,
+    kalman_step,
+    load_bls_cents,
+    load_sightings,
+    predictive_variance,
+    prices_at,
+)
 
 MIN_PURCHASE_DAYS = 4  # two gaps to learn from and one to hold out
 HALFWAY = date(2017, 7, 1)  # prices fit q and r before this day and are scored from it on
+
+MIN_BASKETS = 10  # as many as a person needs before CartCheck plans for them
+PLAN_STOPS = 2  # the command line's default --max-stops
 
 # Price per pack follows one product, so rows without a size count too. Repeat sightings of a
 # product at a store on one day become one, at their median.
@@ -117,6 +140,110 @@ def backtest_prices(con: duckdb.DuckDBPyConnection) -> dict:
         "predictions": predictions,
         "mape_percent": {rule: round(100 * mean(values), 3) for rule, values in errors.items()},
         "range_80_coverage": round(inside / predictions, 3),
+    }
+
+
+BUSIEST_STORES = """
+SELECT branch FROM receipts GROUP BY branch ORDER BY count(*) DESC, branch LIMIT $stores
+"""
+
+# Each household with enough baskets at the given stores, and the day of its last basket.
+HOUSEHOLDS_AT = """
+SELECT person_id, max(bought_on) FROM receipts
+GROUP BY person_id
+HAVING count(*) FILTER (WHERE list_contains($branches, branch)) >= $min_baskets
+ORDER BY person_id
+"""
+
+
+def sightings_before(sightings: Sightings, day: date) -> Sightings:
+    """Only the sightings from before the day, so no price comes from a household's future."""
+    kept = {}
+    for item_id, stores in sightings.items():
+        for store, history in stores.items():
+            earlier = [sighting for sighting in history if sighting[0] < day]
+            if earlier:
+                kept.setdefault(item_id, {})[store] = earlier
+    return kept
+
+
+def backtest_plan(
+    con: duckdb.DuckDBPyConnection,
+    catalog: dict[str, CatalogItem],
+    minutes_per_stop: list[int],
+    cents_per_hour: int,
+    shop_day: str,
+) -> dict:
+    """Runs needs and the plan for each household on the day after its last basket, at the busiest
+    stores, one per minutes_per_stop value. One chain and no delivery, so it checks that the
+    pipeline runs end to end and says nothing about savings."""
+    branches = [
+        branch
+        for (branch,) in con.execute(BUSIEST_STORES, {"stores": len(minutes_per_stop)}).fetchall()
+    ]
+    stores = [
+        Store("dunnhumby", branch, minutes)
+        for branch, minutes in zip(branches, minutes_per_stop, strict=True)
+    ]
+    households = con.execute(
+        HOUSEHOLDS_AT, {"branches": branches, "min_baskets": MIN_BASKETS}
+    ).fetchall()
+
+    # Fit once for everyone. Each household's own purchases are part of its priors.
+    days = purchase_days(con)
+    priors = fit_priors(
+        {item_id: [days_per_pack(b) for b in people.values()] for item_id, people in days.items()}
+    )
+    sightings = load_sightings(con, catalog)
+    noises = fit_noises(sightings, list(catalog))
+    bls_cents = load_bls_cents(con, catalog)
+
+    nothing_due = unpriced = failures = items_planned = 0
+    differences = []
+    for person_id, last_day in households:
+        on = last_day + timedelta(days=1)
+        bought = {
+            item_id: people[person_id] for item_id, people in days.items() if person_id in people
+        }
+        needs = needs_this_week(
+            con, person_id, bought, priors, catalog, next_shop_day(on, shop_day)
+        )
+        if not needs:
+            nothing_due += 1
+            continue
+        prices = prices_at(
+            [need.item_id for need in needs],
+            [(store.chain, store.branch) for store in stores],
+            on,
+            sightings_before(sightings, on),
+            noises,
+            bls_cents,
+        )
+        try:
+            plan = cheapest_plan(needs, prices, stores, [], cents_per_hour, PLAN_STOPS)
+            single = cheapest_plan(needs, prices, stores, [], cents_per_hour, 1)
+        except ValueError:
+            unpriced += 1
+            continue
+        if plan is None or single is None:
+            failures += 1
+            continue
+        items_planned += len(needs)
+        differences.append(100 * (plan.total_cents - single.total_cents) / single.total_cents)
+
+    return {
+        "label": "pipeline check on dunnhumby households, not a savings claim",
+        "stores": len(stores),
+        "households_tried": len(households),
+        "households_with_a_plan": len(differences),
+        "households_with_nothing_due": nothing_due,
+        "households_with_an_unpriced_item": unpriced,
+        "items_planned": items_planned,
+        "solver_failures": failures,
+        "difference_from_single_store_percent": {
+            "mean": round(mean(differences), 3) if differences else None,
+            "median": round(median(differences), 3) if differences else None,
+        },
     }
 
 
