@@ -1,10 +1,12 @@
+import math
 from datetime import date, timedelta
 
 import pytest
 
-from cartcheck.backtest import backtest_cycles
+from cartcheck.backtest import HALFWAY, backtest_cycles, backtest_prices
 from cartcheck.cycles import population_prior, predict_run_out
 from cartcheck.db import connect
+from cartcheck.prices import Z_80, fit_noise, predictive_variance, run_filter
 
 START = date(2017, 1, 1)
 
@@ -56,3 +58,69 @@ def test_the_backtest_holds_out_each_last_gap_and_scores_the_model_against_both_
     assert result["mae_days"]["average_gap"] == pytest.approx((3 + 0) / 2)
     assert result["mae_days"]["model"] == pytest.approx(sum(model_errors) / 2, abs=1e-3)
     assert result["range_80_coverage"] == pytest.approx(inside / 2, abs=1e-3)
+
+
+def database_with_prices(rows: list[tuple[str, str, str, date, int, int, bool]]):
+    """One receipt per row: (item, product, store, day, line price in cents, packs, on sale)."""
+    con = connect(":memory:")
+    for item, product, store, day, cents, packs, on_sale in rows:
+        receipt_id = con.execute(
+            """INSERT INTO receipts (person_id, chain, branch, bought_on, total_cents)
+               VALUES (1, 'dunnhumby', $store, $day, $cents) RETURNING id""",
+            {"store": store, "day": day, "cents": cents},
+        ).fetchone()[0]
+        con.execute(
+            """INSERT INTO purchases
+               VALUES ($receipt_id, $item, $product, $packs, NULL, NULL, $cents, $on_sale)""",
+            {
+                "receipt_id": receipt_id,
+                "item": item,
+                "product": product,
+                "packs": packs,
+                "cents": cents,
+                "on_sale": on_sale,
+            },
+        )
+    return con
+
+
+def test_the_price_backtest_fits_on_the_first_half_and_scores_each_later_regular_price():
+    first_half = [100, 102, 99, 101, 103, 100, 98, 101, 104, 102, 100, 101]
+    rows = [
+        ("eggs", "p1", "1", START + timedelta(days=14 * i), cents, 1, False)
+        for i, cents in enumerate(first_half)
+    ]
+    rows += [
+        ("eggs", "p1", "1", date(2017, 7, 10), 100, 1, False),  # two sightings that day: 110
+        ("eggs", "p1", "1", date(2017, 7, 10), 120, 1, False),
+        ("eggs", "p1", "1", date(2017, 7, 24), 230, 2, False),  # 115 a pack
+        ("eggs", "p1", "1", date(2017, 7, 31), 80, 1, True),  # a sale, never scored
+        ("eggs", "p1", "1", date(2017, 8, 7), 112, 1, False),
+        ("milk", "p2", "2", date(2017, 8, 1), 300, 1, False),  # nothing before HALFWAY to fit
+        ("milk", "p2", "2", date(2017, 8, 8), 310, 1, False),
+    ]
+
+    result = backtest_prices(database_with_prices(rows))
+
+    history = [(START + timedelta(days=14 * i), math.log(c)) for i, c in enumerate(first_half)]
+    noise = fit_noise([history])
+    later = [(date(2017, 7, 10), 110), (date(2017, 7, 24), 115), (date(2017, 8, 7), 112)]
+    model_errors, inside = [], 0
+    for day, cents in later:
+        level = run_filter(history, noise)
+        model_errors.append(abs(math.exp(level.mean) - cents) / cents)
+        inside += abs(math.log(cents) - level.mean) <= Z_80 * math.sqrt(
+            predictive_variance(level, day, noise)
+        )
+        history.append((day, math.log(cents)))
+    assert all(day >= HALFWAY for day, _ in later)
+    assert result["items"] == 1
+    assert result["items_skipped"] == 1
+    assert result["products"] == 1
+    assert result["stores"] == 1
+    assert result["predictions"] == 3
+    assert result["mape_percent"]["last_seen"] == pytest.approx(
+        100 * (9 / 110 + 5 / 115 + 3 / 112) / 3, abs=1e-3
+    )
+    assert result["mape_percent"]["model"] == pytest.approx(100 * sum(model_errors) / 3, abs=1e-3)
+    assert result["range_80_coverage"] == pytest.approx(inside / 3, abs=1e-3)
