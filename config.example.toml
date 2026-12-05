@@ -7,8 +7,77 @@ shop_day = "sunday"
 subscriptions = []
 cents_per_hour = 1500  # what an hour of this person's time is worth
 
+# The branches nearest Northeastern, from each chain's store locator, checked 2026-12-05.
+# address: text that appears on this branch's receipts.
+# minutes_per_stop: a guess at what one more stop costs, travel and checkout included. Edit to taste.
+
 [[stores]]
 chain = "Market Basket"
 branch = "Somerville"
-address = "Somerville Ave"  # text that appears on this branch's receipts
-minutes_per_stop = 45
+address = "400 Somerville Ave"
+minutes_per_stop = 60
+
+[[stores]]
+chain = "Trader Joe's"
+branch = "Back Bay"
+address = "899 Boylston St"
+minutes_per_stop = 30
+
+[[stores]]
+chain = "Star Market"
+branch = "Fenway"
+address = "33 Kilmarnock St"
+minutes_per_stop = 25
+
+[[stores]]
+chain = "Whole Foods"
+branch = "Symphony"
+address = "15 Westland Ave"
+minutes_per_stop = 15
+
+[[stores]]
+chain = "Target"
+branch = "Boston Fenway"
+address = "1341 Boylston St"
+minutes_per_stop = 25
+
+# Delivery subscriptions, copied from each provider's own pages on the date given.
+# delivery_fee_cents: the fee when the order doesn't clear the minimum.
+# free_delivery_minimum_cents: 0 means the fee is never waived.
+# A figure the provider's pages don't state is left at 0.
+
+[[subscriptions]]
+name = "Instacart+"
+chains = ["Market Basket", "Star Market"]
+delivery_fee_cents = 0
+free_delivery_minimum_cents = 1000
+markup_percent = 0
+source_url = "https://instacart.com/help/section/360007797952/21190721064724"
+checked_on = 2026-12-05
+
+[[subscriptions]]
+name = "Amazon Prime"
+chains = ["Whole Foods"]
+delivery_fee_cents = 995
+free_delivery_minimum_cents = 0
+markup_percent = 0
+source_url = "https://www.aboutamazon.com/news/retail/how-to-order-groceries-amazon"
+checked_on = 2026-12-05
+
+[[subscriptions]]
+name = "Walmart+"
+chains = []
+delivery_fee_cents = 0
+free_delivery_minimum_cents = 0
+markup_percent = 0
+source_url = "https://www.walmart.com/help/article/walmart-benefits-free-shipping-and-free-delivery-from-your-store/d1738a201207485c99fd53ccdbc49699"
+checked_on = 2026-12-05
+
+[[subscriptions]]
+name = "Target Circle 360"
+chains = ["Target"]
+delivery_fee_cents = 0
+free_delivery_minimum_cents = 3500
+markup_percent = 0
+source_url = "https://www.target.com/help/articles/delivery-options/same-day-delivery"
+checked_on = 2026-12-05
