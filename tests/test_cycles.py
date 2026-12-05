@@ -8,10 +8,14 @@ from cartcheck.cycles import (
     Prior,
     RunOut,
     days_per_pack,
+    fit_priors,
     population_prior,
     predict_run_out,
+    purchase_days,
     update,
 )
+from cartcheck.db import connect, save_receipt
+from cartcheck.receipt import LineItem, Receipt
 
 PRIOR = Prior(k=2.0, a=5.0, b=20.0)
 
@@ -84,3 +88,28 @@ def test_a_person_with_one_purchase_gets_the_population_answer():
     expected = [date(2017, 3, 1) + timedelta(days=round(lasts.ppf(q))) for q in (0.5, 0.1, 0.9)]
 
     assert predict_run_out([(date(2017, 3, 1), 1)], PRIOR) == RunOut(*expected)
+
+
+def test_purchase_days_sums_each_persons_packs_per_item_and_day_and_skips_other():
+    con = connect(":memory:")
+    lines = [
+        LineItem(name="EGGS 12CT", price_cents=300),
+        LineItem(name="EGGS 18CT", quantity=2, price_cents=800),
+        LineItem(name="PAPER TOWELS", price_cents=899),
+    ]
+    for day in (1, 8):
+        receipt = Receipt(
+            chain="Target",
+            branch="Fenway",
+            bought_on=date(2026, 11, day),
+            lines=lines,
+            total_cents=1999,
+        )
+        save_receipt(con, "alex", receipt, ["eggs", "eggs", "other"])
+
+    assert purchase_days(con) == {"eggs": {1: [(date(2026, 11, 1), 3), (date(2026, 11, 8), 3)]}}
+
+
+def test_priors_are_fit_per_item_and_an_item_that_cannot_be_fit_is_left_out():
+    priors = fit_priors({"eggs": [[4.0, 6.0], [6.0, 4.0]], "coffee": [[7.0], [5.0, 9.0]]})
+    assert priors == {"eggs": population_prior([[4.0, 6.0], [6.0, 4.0]])}

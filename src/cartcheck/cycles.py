@@ -8,8 +8,25 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import pairwise
 
+import duckdb
 import numpy as np
 from scipy.stats import betaprime
+
+PURCHASE_DAYS = """
+SELECT p.item_id, r.person_id, r.bought_on, sum(p.quantity)
+FROM purchases p JOIN receipts r ON r.id = p.receipt_id
+WHERE p.item_id != 'other'
+GROUP BY ALL
+ORDER BY ALL
+"""
+
+
+def purchase_days(con: duckdb.DuckDBPyConnection) -> dict[str, dict[int, list[tuple[date, int]]]]:
+    """item -> person id -> [(day, packs bought that day)], sorted by day."""
+    by_item = {}
+    for item_id, person_id, day, packs in con.execute(PURCHASE_DAYS).fetchall():
+        by_item.setdefault(item_id, {}).setdefault(person_id, []).append((day, int(packs)))
+    return by_item
 
 
 def days_per_pack(purchases: list[tuple[date, int]]) -> list[float]:
@@ -51,6 +68,17 @@ def population_prior(days_by_person: list[list[float]]) -> Prior:
     a = 2 + mean**2 / spread_between
     k = mean**2 * (a - 1) / (spread_within * (a - 2))
     return Prior(k=float(k), a=float(a), b=float(mean * (a - 1) / k))
+
+
+def fit_priors(days_by_item: dict[str, list[list[float]]]) -> dict[str, Prior]:
+    """A prior for each item whose population allows one. The others are left out."""
+    priors = {}
+    for item_id, days_by_person in days_by_item.items():
+        try:
+            priors[item_id] = population_prior(days_by_person)
+        except ValueError:
+            continue
+    return priors
 
 
 def update(prior: Prior, days: list[float]) -> Prior:

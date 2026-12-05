@@ -13,18 +13,11 @@ from statistics import mean
 
 import duckdb
 
-from cartcheck.cycles import days_per_pack, population_prior, predict_run_out
+from cartcheck.cycles import days_per_pack, population_prior, predict_run_out, purchase_days
 from cartcheck.prices import Z_80, Level, fit_noise, kalman_step, predictive_variance
 
 MIN_PURCHASE_DAYS = 4  # two gaps to learn from and one to hold out
 HALFWAY = date(2017, 7, 1)  # prices fit q and r before this day and are scored from it on
-
-PURCHASE_DAYS = """
-SELECT p.item_id, r.person_id, r.bought_on, sum(p.quantity)
-FROM purchases p JOIN receipts r ON r.id = p.receipt_id
-GROUP BY ALL
-ORDER BY ALL
-"""
 
 # Price per pack follows one product, so rows without a size count too. Repeat sightings of a
 # product at a store on one day become one, at their median.
@@ -39,15 +32,11 @@ ORDER BY ALL
 
 def backtest_cycles(con: duckdb.DuckDBPyConnection) -> dict:
     """Holds out each household's last gap per item and scores the model and two simple rules."""
-    by_item = defaultdict(dict)  # item -> person -> [(day, packs)], one entry per day, sorted
-    for item, person, day, packs in con.execute(PURCHASE_DAYS).fetchall():
-        by_item[item].setdefault(person, []).append((day, int(packs)))
-
     errors = {"model": [], "last_gap": [], "average_gap": []}
     inside = 0
     households = set()
     items = skipped = 0
-    for people in by_item.values():
+    for people in purchase_days(con).values():
         scored = {p: bought for p, bought in people.items() if len(bought) >= MIN_PURCHASE_DAYS}
         if not scored:
             continue
