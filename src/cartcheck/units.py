@@ -14,16 +14,17 @@ UNITS = {
     "lbs": (1, "lb"),
     "floz": (1 / 128, "gal"),
     "gal": (1, "gal"),
+    "ga": (1, "gal"),
     "qt": (1 / 4, "gal"),
     "pt": (1 / 8, "gal"),
     "l": (0.264172, "gal"),
     "ltr": (0.264172, "gal"),
 }
 
-# A number (12, 1.5, .5 or 1/2), optional space, then a unit that ends at a word boundary,
+# A number (12, 1.5, .5 or 1/2), an optional space or hyphen, then a unit that ends at a word boundary,
 # so GALA APPLES and 2% MILK don't count as sizes.
 SIZE_PATTERN = re.compile(
-    r"(\d+/[1-9]\d*|\d*\.\d+|\d+)\s*(fl\.?\s*oz|lbs|ltr|doz|gal|oz|lb|ct|pk|dz|qt|pt|l)\b",
+    r"(\d+/[1-9]\d*|\d*\.\d+|\d+)[\s-]*(fl\.?\s*oz|lbs|ltr|doz|gal|ga|oz|lb|ct|pk|dz|qt|pt|l)\b",
     re.IGNORECASE,
 )
 

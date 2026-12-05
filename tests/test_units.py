@@ -27,6 +27,8 @@ from cartcheck.units import Size, parse_size, unit_price_cents
         ("64 FL OZ", 0.5, "gal"),
         ("52 FL. OZ", 52 / 128, "gal"),
         ("1 GAL", 1, "gal"),
+        ("1 GA", 1, "gal"),
+        ("3-LB BAG", 3, "lb"),
         ("MILK 2% 1 GAL", 1, "gal"),
         ("1/2 GAL", 0.5, "gal"),
         ("0.5 GAL", 0.5, "gal"),
