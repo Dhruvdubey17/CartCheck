@@ -96,3 +96,18 @@ def test_a_free_delivery_minimum_of_zero_never_waives_the_fee():
     [order] = plan.orders
     assert (order.delivered_by, order.fee_cents) == ("Prime", 500)
     assert plan.total_cents == 1600
+
+
+def test_a_person_without_a_subscription_never_gets_delivery():
+    prices = priced(FAR_MARKET_BASKET, eggs=25)
+    plan = cheapest_plan([EGGS], prices, [FAR_MARKET_BASKET], [], 1200, 2)
+    [order] = plan.orders
+    assert (order.delivered_by, order.fee_cents) == ("", 0)
+    assert (plan.total_cents, plan.time_cents) == (300, 1200)
+
+
+def test_a_subscription_delivers_only_from_the_chains_it_covers():
+    target_only = Subscription("Target Circle 360", ("Target",), 0, 3500, 0)
+    prices = priced(FAR_MARKET_BASKET, eggs=25)
+    plan = cheapest_plan([EGGS], prices, [FAR_MARKET_BASKET], [target_only], 1200, 2)
+    assert plan.orders[0].delivered_by == ""
