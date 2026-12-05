@@ -118,7 +118,7 @@ def cheapest_plan(
     if unpriced:
         raise ValueError(
             f"No store has a price yet for {', '.join(unpriced)}. "
-            "Add a receipt that has it, or plan without it for now."
+            "Add a receipt from a nearby store that has it."
         )
 
     problem = pulp.LpProblem("weekly_shop", pulp.LpMinimize)
