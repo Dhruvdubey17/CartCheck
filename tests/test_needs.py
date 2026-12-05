@@ -44,3 +44,16 @@ def test_at_least_one_pack_is_bought():
 def test_an_unknown_pack_size_counts_as_one_catalog_unit_per_pack():
     need = need_for(EGGS, runs_out_on(date(2026, 12, 8)), 2.0, None, SUNDAY)
     assert need.amount == 3.0
+
+
+def test_packs_are_capped_so_they_are_used_up_within_the_shelf_life():
+    milk = CatalogItem(id="milk", name="milk", unit="gal", shelf_life_days=4)
+    # Out before the shop: 7 days at 1 day a pack is 7 packs, but only 4 keep.
+    assert need_for(milk, runs_out_on(date(2026, 12, 1)), 1.0, 1.0, SUNDAY).packs == 4
+    # Out 2 days after the shop: those 2 days count against the shelf life, so 2 packs keep.
+    assert need_for(milk, runs_out_on(date(2026, 12, 8)), 1.0, 1.0, SUNDAY).packs == 2
+
+
+def test_the_shelf_life_cap_never_goes_below_one_pack():
+    bread = CatalogItem(id="bread", name="bread", unit="ct", shelf_life_days=1)
+    assert need_for(bread, runs_out_on(date(2026, 12, 8)), 3.0, 1.0, SUNDAY).packs == 1

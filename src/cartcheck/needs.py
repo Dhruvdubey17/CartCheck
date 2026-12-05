@@ -42,5 +42,8 @@ def need_for(
         return None
 
     starts_using = max(run_out.median, next_shop)
-    packs = max(1, math.ceil((shop_after_next - starts_using).days / days_per_pack))
+    packs = math.ceil((shop_after_next - starts_using).days / days_per_pack)
+    # The shelf life runs from the shop, and the old stock lasts until starts_using.
+    shelf_life_left = item.shelf_life_days - (starts_using - next_shop).days
+    packs = max(1, min(packs, math.floor(shelf_life_left / days_per_pack)))
     return Need(item.id, packs, packs * (pack_size or 1.0), run_out)
