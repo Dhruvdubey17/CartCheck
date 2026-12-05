@@ -15,7 +15,7 @@ from pathlib import Path
 
 import duckdb
 
-from cartcheck import read
+from cartcheck import public_data, read
 from cartcheck.catalog import CatalogItem, load_catalog
 from cartcheck.cycles import days_per_pack, fit_priors, purchase_days
 from cartcheck.db import connect, find_or_add_person, save_receipt
@@ -376,6 +376,7 @@ def main(
     have_command = commands.add_parser("have", help='"still have some": pushes a run-out later')
     have_command.add_argument("person")
     have_command.add_argument("item", help="a catalog id, like eggs")
+    commands.add_parser("fetch", help="download the public data into the data dir")
     plan = commands.add_parser("plan", help="what to buy where this week")
     plan.add_argument("person")
     plan.add_argument("--max-stops", type=int, default=2, help="stores visited or delivering")
@@ -385,6 +386,10 @@ def main(
 
     data_dir = Path(args.data_dir)
     try:
+        if args.command == "fetch":
+            public_data.fetch(data_dir, load_catalog())
+            print(f"Saved the public data to {data_dir / 'public.duckdb'}.")
+            return 0
         config_path = data_dir / "config.toml"
         config = load_config(config_path)
         if args.person not in config.people:

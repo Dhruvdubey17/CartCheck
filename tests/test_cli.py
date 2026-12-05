@@ -5,6 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from cartcheck import public_data
 from cartcheck.cli import load_config, main
 from cartcheck.db import connect, save_receipt
 from cartcheck.receipt import LineItem, Receipt
@@ -407,3 +408,15 @@ def test_needs_without_the_public_data_says_to_fetch_it(golden_data_dir, capsys)
     (golden_data_dir / "public.duckdb").unlink()
     assert main(["--data-dir", str(golden_data_dir), "needs", "alex"]) == 2
     assert "Run cartcheck fetch first." in capsys.readouterr().err
+
+
+def test_fetch_downloads_the_public_data_into_the_data_dir(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(public_data, "fetch", lambda *args: calls.append(args))
+
+    assert main(["--data-dir", str(tmp_path), "fetch"]) == 0
+
+    [(data_dir, catalog)] = calls
+    assert data_dir == tmp_path
+    assert "eggs" in catalog
+    assert capsys.readouterr().out == f"Saved the public data to {tmp_path / 'public.duckdb'}.\n"
