@@ -31,3 +31,17 @@ def test_one_store_cheapest_for_everything_gets_the_whole_list():
     assert [(line.item_id, line.cents) for line in order.lines] == [("eggs", 300), ("milk", 400)]
     assert (order.lines[0].source, order.lines[0].last_seen) == ("seen here", DAY)
     assert (plan.total_cents, plan.low_cents, plan.high_cents) == (700, 686, 714)
+
+
+def test_a_cheap_item_is_not_worth_an_extra_stop():
+    # Star Market's milk saves 10 cents, but a 30-minute stop at $12 an hour costs 600.
+    prices = priced(MARKET_BASKET, eggs=25, milk=200) | priced(STAR_MARKET, eggs=30, milk=195)
+    stores = [MARKET_BASKET, STAR_MARKET]
+
+    plan = cheapest_plan([EGGS, MILK], prices, stores, [], 1200, 2)
+    assert [order.chain for order in plan.orders] == ["Market Basket"]
+    assert (plan.total_cents, plan.time_cents) == (700, 600)
+
+    time_is_free = cheapest_plan([EGGS, MILK], prices, stores, [], 0, 2)
+    assert [order.chain for order in time_is_free.orders] == ["Market Basket", "Star Market"]
+    assert time_is_free.total_cents == 690

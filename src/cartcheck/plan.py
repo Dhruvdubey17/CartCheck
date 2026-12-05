@@ -45,6 +45,7 @@ class Plan:
     total_cents: int
     low_cents: int
     high_cents: int
+    time_cents: int  # what the stops' minutes are worth at the person's cents per hour
 
 
 def priced_line(need: Need, price: Price) -> Line:
@@ -84,7 +85,10 @@ def cheapest_plan(
         store: problem.add_variable(f"visit_{n}", cat="Binary") for n, store in enumerate(stores)
     }
 
-    problem += pulp.lpSum(shelf[key].cents * in_person[key] for key in in_person)
+    stop_cents = {store: store.minutes_per_stop * cents_per_hour / 60 for store in stores}
+    problem += pulp.lpSum(shelf[key].cents * in_person[key] for key in in_person) + pulp.lpSum(
+        stop_cents[store] * visit[store] for store in stores
+    )
 
     for need in needs:
         problem += pulp.lpSum(v for (i, _), v in in_person.items() if i == need.item_id) == 1
@@ -96,6 +100,7 @@ def cheapest_plan(
         return None
 
     orders = []
+    time_cents = 0.0
     for store in stores:
         lines = tuple(
             shelf[i, s]
@@ -104,10 +109,12 @@ def cheapest_plan(
         )
         if lines:
             orders.append(Order(store.chain, store.branch, lines))
+            time_cents += stop_cents[store]
     every_line = [line for order in orders for line in order.lines]
     return Plan(
         orders=tuple(orders),
         total_cents=sum(line.cents for line in every_line),
         low_cents=sum(line.low_cents for line in every_line),
         high_cents=sum(line.high_cents for line in every_line),
+        time_cents=round(time_cents),
     )
