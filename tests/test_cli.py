@@ -1,11 +1,13 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
 import pytest
 
 from cartcheck.cli import load_config, main
+from cartcheck.db import connect, save_receipt
+from cartcheck.receipt import LineItem, Receipt
 
 ROOT = Path(__file__).parent.parent
 EXAMPLE_CONFIG = (ROOT / "config.example.toml").read_text()
@@ -208,3 +210,176 @@ def test_have_with_an_item_that_is_not_a_catalog_id_is_an_error_naming_the_close
     data_dir = data_dir_with(tmp_path, EXAMPLE_CONFIG)
     assert main(["--data-dir", str(data_dir), "have", "alex", "egg"]) == 2
     assert capsys.readouterr().err == "egg isn't a catalog id. The closest: eggs.\n"
+
+
+# The golden tests: three people near three stores, a tiny public database, fixed dates.
+GOLDEN = ROOT / "tests" / "fixtures" / "golden"
+GOLDEN_CONFIG = """
+[[people]]
+name = "alex"
+shop_day = "sunday"
+subscriptions = []
+cents_per_hour = 60
+
+[[people]]
+name = "sam"
+shop_day = "saturday"
+subscriptions = []
+cents_per_hour = 60
+
+[[people]]
+name = "jo"
+shop_day = "sunday"
+subscriptions = []
+cents_per_hour = 60
+
+[[stores]]
+chain = "Market Basket"
+branch = "Somerville"
+address = "400 Somerville Ave"
+minutes_per_stop = 20
+
+[[stores]]
+chain = "Star Market"
+branch = "Fenway"
+address = "33 Kilmarnock St"
+minutes_per_stop = 10
+
+[[stores]]
+chain = "Trader Joe's"
+branch = "Back Bay"
+address = "899 Boylston St"
+minutes_per_stop = 15
+"""
+
+# What alex pays for a pack at each store: eggs 12 ct, milk 1 gal, bananas 2 lb.
+ALEX_PRICES = {
+    "Market Basket": {"eggs": 300, "milk": 349, "bananas": 138},
+    "Star Market": {"eggs": 348, "milk": 329, "bananas": 158},
+    "Trader Joe's": {"eggs": 336, "milk": 359, "bananas": 118},
+}
+ALEX_STORES = [
+    ("Market Basket", "Somerville"),
+    ("Star Market", "Fenway"),
+    ("Trader Joe's", "Back Bay"),
+]
+SIZES = {"eggs": "12CT", "milk": "1 GAL", "bananas": "2 LB", "rice": "2 LB", "coffee": "12 OZ"}
+
+# Days between one dunnhumby household's purchases of an item, for four households.
+PUBLIC_GAPS = {
+    "eggs": [[9, 11, 10, 12, 8], [12, 14, 11, 13], [8, 10, 9, 11, 8, 10], [14, 12, 15]],
+    "milk": [[7, 9, 8, 10, 7], [10, 12, 9, 11], [6, 8, 7, 9, 6, 8], [12, 10, 13]],
+    "bananas": [[8, 10, 9, 11, 7], [11, 13, 10, 12], [7, 9, 8, 10, 7, 9], [13, 11, 14]],
+    "rice": [[28, 30, 26], [35, 31, 33], [25, 27, 29, 24], [30, 32]],
+}
+# Shelf prices per pack in the public data, taken in turn: eggs 12 ct, milk 1 gal, the rest 2 lb.
+PUBLIC_PRICES = {
+    "eggs": [299, 309, 289, 319],
+    "milk": [329, 339, 319, 349, 335],
+    "bananas": [118, 122, 114, 126],
+    "rice": [398, 418, 388, 408],
+}
+PUBLIC_SIZES = {
+    "eggs": (12.0, "ct"),
+    "milk": (1.0, "gal"),
+    "bananas": (2.0, "lb"),
+    "rice": (2.0, "lb"),
+}
+
+
+def build_public_database(path: Path) -> None:
+    """dunnhumby's shape: households as people, one basket per purchase, stores 1 and 2."""
+    con = connect(path)
+    basket = 0
+    for item_id, households in PUBLIC_GAPS.items():
+        amount, unit = PUBLIC_SIZES[item_id]
+        for household, gaps in enumerate(households, start=1):
+            day = date(2017, 1, 1)
+            for gap in [0, *gaps]:
+                day += timedelta(days=gap)
+                cents = PUBLIC_PRICES[item_id][basket % len(PUBLIC_PRICES[item_id])]
+                con.execute(
+                    """INSERT INTO receipts
+                       VALUES ($id, $household, 'dunnhumby', $store, $day, $cents)""",
+                    {
+                        "id": basket,
+                        "household": household,
+                        "store": str(1 + basket % 2),
+                        "day": day,
+                        "cents": cents,
+                    },
+                )
+                con.execute(
+                    """INSERT INTO purchases
+                       VALUES ($id, $item_id, $product, 1, $amount, $unit, $cents, false)""",
+                    {
+                        "id": basket,
+                        "item_id": item_id,
+                        "product": f"{item_id} product",
+                        "amount": amount,
+                        "unit": unit,
+                        "cents": cents,
+                    },
+                )
+                basket += 1
+    con.close()
+
+
+def save(con, person: str, store: tuple[str, str], day: date, items: dict[str, int]) -> None:
+    lines = [
+        LineItem(name=item_id.upper(), size=SIZES[item_id], price_cents=cents)
+        for item_id, cents in items.items()
+    ]
+    receipt = Receipt(
+        chain=store[0],
+        branch=store[1],
+        bought_on=day,
+        lines=lines,
+        total_cents=sum(items.values()),
+    )
+    save_receipt(con, person, receipt, list(items))
+
+
+def build_receipts(path: Path) -> None:
+    """alex: 12 weekly receipts, taking turns at the three stores, with coffee twice.
+    sam: 10 receipts, rice every 4 weeks. jo: 3 receipts."""
+    con = connect(path)
+    for week in range(12):
+        store = ALEX_STORES[week % 3]
+        items = dict(ALEX_PRICES[store[0]])
+        if week in (0, 6):
+            items["coffee"] = 899
+        save(con, "alex", store, date(2026, 9, 12) + timedelta(weeks=week), items)
+    for month in range(10):
+        save(
+            con,
+            "sam",
+            ALEX_STORES[0],
+            date(2026, 1, 17) + timedelta(weeks=4 * month),
+            {"rice": 398},
+        )
+    for week in range(3):
+        save(con, "jo", ALEX_STORES[2], date(2026, 11, 7) + timedelta(weeks=week), {"bananas": 118})
+    con.close()
+
+
+@pytest.fixture
+def golden_data_dir(tmp_path: Path) -> Path:
+    data_dir = data_dir_with(tmp_path, GOLDEN_CONFIG)
+    build_public_database(data_dir / "public.duckdb")
+    build_receipts(data_dir / "cartcheck.duckdb")
+    return data_dir
+
+
+@pytest.mark.parametrize(
+    ("argv", "code", "golden"),
+    [
+        (["needs", "alex", "--on", "2026-11-30"], 0, "needs.txt"),
+        (["needs", "sam", "--on", "2026-09-27"], 1, "needs_nothing_due.txt"),
+        (["needs", "jo", "--on", "2026-11-30"], 2, "too_few_receipts.txt"),
+    ],
+)
+def test_the_output_matches_the_golden_file(golden_data_dir, capsys, argv, code, golden):
+    assert main(["--data-dir", str(golden_data_dir), *argv]) == code
+    captured = capsys.readouterr()
+    assert captured.out + captured.err == (GOLDEN / golden).read_text()

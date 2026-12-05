@@ -10,19 +10,22 @@ import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
 
 from cartcheck import read
 from cartcheck.catalog import CatalogItem, load_catalog
+from cartcheck.cycles import days_per_pack, fit_priors, purchase_days
 from cartcheck.db import connect, find_or_add_person, save_receipt
 from cartcheck.match import match_items
-from cartcheck.needs import WEEKDAYS
+from cartcheck.needs import WEEKDAYS, Need, needs_this_week, next_shop_day
 from cartcheck.plan import Store, Subscription
 from cartcheck.read import parse_receipt
 from cartcheck.receipt import dollars
+
+MIN_RECEIPTS = 10
 
 # What each config field must be, as the error message puts it.
 KINDS = {
@@ -196,6 +199,78 @@ def have(
     return 0
 
 
+def person_with_receipts(con: duckdb.DuckDBPyConnection, name: str) -> int:
+    """The person's id, once they have saved enough receipts to predict from."""
+    row = con.execute(
+        """SELECT p.id, count(r.id) FROM people p LEFT JOIN receipts r ON r.person_id = p.id
+           WHERE p.name = $name GROUP BY p.id""",
+        {"name": name},
+    ).fetchone()
+    saved = row[1] if row else 0
+    if saved < MIN_RECEIPTS:
+        raise ValueError(
+            f"CartCheck needs {MIN_RECEIPTS} receipts from {name} before it can predict anything, "
+            f"and has {saved}. Add {MIN_RECEIPTS - saved} more with cartcheck add."
+        )
+    return row[0]
+
+
+def open_public(data_dir: Path) -> duckdb.DuckDBPyConnection:
+    path = data_dir / "public.duckdb"
+    if not path.is_file():
+        raise ValueError(f"There's no public data at {path}. Run cartcheck fetch first.")
+    return duckdb.connect(str(path), read_only=True)
+
+
+def weekly_needs(
+    con: duckdb.DuckDBPyConnection,
+    public: duckdb.DuckDBPyConnection,
+    person_id: int,
+    next_shop: date,
+    catalog: dict[str, CatalogItem],
+) -> tuple[list[Need], int]:
+    """This week's list, and how many of the person's items had no prior to predict from."""
+    everyone = [purchase_days(public), purchase_days(con)]
+    bought = {
+        item_id: people[person_id]
+        for item_id, people in everyone[1].items()
+        if person_id in people and item_id in catalog
+    }
+    # Each prior learns from everyone's days per pack: dunnhumby households and people here.
+    days_by_item = {}
+    for item_id in bought:
+        days_by_item[item_id] = [
+            days_per_pack(purchases)
+            for days in everyone
+            for purchases in days.get(item_id, {}).values()
+        ]
+    priors = fit_priors(days_by_item)
+    needs = needs_this_week(con, person_id, bought, priors, catalog, next_shop)
+    return needs, len(bought) - len(priors)
+
+
+def item_label(need: Need, catalog: dict[str, CatalogItem]) -> str:
+    item = catalog[need.item_id]
+    return f"{item.name}, {round(need.amount, 2):g} {item.unit}"
+
+
+def print_needs(
+    name: str, needs: list[Need], next_shop: date, catalog: dict[str, CatalogItem]
+) -> None:
+    if not needs:
+        print(f"Nothing {name} buys runs out before {next_shop + timedelta(days=7)}.")
+        return
+    print(f"{name}'s list for the shop on {next_shop:%A} {next_shop}:")
+    labels = [item_label(need, catalog) for need in needs]
+    width = max(len(label) for label in labels)
+    for label, need in zip(labels, needs, strict=True):
+        run_out = need.run_out
+        print(
+            f"  {label:<{width}}  runs out about {run_out.median} "
+            f"(80% range {run_out.low} to {run_out.high})"
+        )
+
+
 def main(
     argv: list[str] | None = None,
     read_text: Callable[[Path], str] = read.read_text,
@@ -227,9 +302,18 @@ def main(
         con = connect(data_dir / "cartcheck.duckdb")
         if args.command == "add":
             return add(con, args.person, args.images, config.stores, read_text, ask_model)
+        catalog = load_catalog()
         if args.command == "have":
-            return have(con, args.person, args.item, args.on, load_catalog())
+            return have(con, args.person, args.item, args.on, catalog)
+
+        person_id = person_with_receipts(con, args.person)
+        public = open_public(data_dir)
+        next_shop = next_shop_day(args.on, config.people[args.person].shop_day)
+        needs, left_out = weekly_needs(con, public, person_id, next_shop, catalog)
+        print_needs(args.person, needs, next_shop, catalog)
+        if left_out:
+            print(f"Items left out (too little purchase history to predict): {left_out}.")
+        return 0 if needs else 1
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    return 0

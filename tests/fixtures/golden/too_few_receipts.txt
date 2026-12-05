@@ -1,0 +1,1 @@
+CartCheck needs 10 receipts from jo before it can predict anything, and has 3. Add 7 more with cartcheck add.
