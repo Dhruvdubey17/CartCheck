@@ -11,6 +11,7 @@ from cartcheck.prices import (
     Noise,
     fit_noise,
     kalman_step,
+    load_bls_cents,
     load_sightings,
     price_today,
     run_filter,
@@ -72,7 +73,7 @@ def test_an_item_seen_at_the_store_is_priced_from_its_level_with_an_80_percent_r
     sightings = {"eggs": {BACK_BAY: [(DAY, math.log(30))]}}
     today = DAY + timedelta(days=10)
 
-    price = price_today("eggs", BACK_BAY, today, sightings, NOISE)
+    price = price_today("eggs", BACK_BAY, today, sightings, NOISE, {})
 
     half_width = 1.2816 * math.sqrt(4e-3 + 10 * 1e-4 + 4e-3)
     assert price.cents == 30
@@ -84,8 +85,8 @@ def test_an_item_seen_at_the_store_is_priced_from_its_level_with_an_80_percent_r
 
 def test_the_range_widens_with_the_days_since_the_last_sighting():
     sightings = {"eggs": {BACK_BAY: [(DAY, math.log(30)), (DAY + timedelta(days=7), math.log(32))]}}
-    fresh = price_today("eggs", BACK_BAY, DAY + timedelta(days=8), sightings, NOISE)
-    stale = price_today("eggs", BACK_BAY, DAY + timedelta(days=90), sightings, NOISE)
+    fresh = price_today("eggs", BACK_BAY, DAY + timedelta(days=8), sightings, NOISE, {})
+    stale = price_today("eggs", BACK_BAY, DAY + timedelta(days=90), sightings, NOISE, {})
     assert stale.cents == fresh.cents
     assert stale.low_cents < fresh.low_cents
     assert stale.high_cents > fresh.high_cents
@@ -116,7 +117,7 @@ def test_a_sale_price_does_not_move_the_level():
         "eggs": {store: [(DAY, pytest.approx(math.log(30)))]},
         "milk": {store: [(DAY, pytest.approx(math.log(400)))]},
     }
-    assert price_today("eggs", store, DAY + timedelta(days=8), sightings, NOISE).cents == 30
+    assert price_today("eggs", store, DAY + timedelta(days=8), sightings, NOISE, {}).cents == 30
 
 
 def test_an_item_never_seen_at_the_branch_is_priced_from_the_chains_other_branches_pooled():
@@ -129,7 +130,7 @@ def test_an_item_never_seen_at_the_branch_is_priced_from_the_chains_other_branch
         }
     }
 
-    price = price_today("eggs", CAMBRIDGE, later + timedelta(days=1), sightings, NOISE)
+    price = price_today("eggs", CAMBRIDGE, later + timedelta(days=1), sightings, NOISE, {})
 
     level = run_filter([(DAY, math.log(30)), (later, math.log(33))], NOISE)
     assert price.cents == round(math.exp(level.mean))
@@ -137,16 +138,17 @@ def test_an_item_never_seen_at_the_branch_is_priced_from_the_chains_other_branch
     assert price.last_seen == later
 
 
-def test_an_item_the_chain_never_had_is_priced_from_the_store_index_times_the_all_store_average():
-    # Fenway runs 1.2, 1.2 and 1.0 times Back Bay on the items both have, so its index is 1.2.
-    sightings = {
-        "milk": {BACK_BAY: [(DAY, math.log(300))], FENWAY: [(DAY, math.log(360))]},
-        "bread": {BACK_BAY: [(DAY, math.log(200))], FENWAY: [(DAY, math.log(240))]},
-        "butter": {BACK_BAY: [(DAY, math.log(400))], FENWAY: [(DAY, math.log(400))]},
-        "eggs": {BACK_BAY: [(DAY, math.log(30))]},
-    }
+# Fenway runs 1.2, 1.2 and 1.0 times Back Bay on the items both have, so its index is 1.2.
+TWO_STORES = {
+    "milk": {BACK_BAY: [(DAY, math.log(300))], FENWAY: [(DAY, math.log(360))]},
+    "bread": {BACK_BAY: [(DAY, math.log(200))], FENWAY: [(DAY, math.log(240))]},
+    "butter": {BACK_BAY: [(DAY, math.log(400))], FENWAY: [(DAY, math.log(400))]},
+    "eggs": {BACK_BAY: [(DAY, math.log(30))]},
+}
 
-    price = price_today("eggs", FENWAY, DAY, sightings, NOISE)
+
+def test_an_item_the_chain_never_had_is_priced_from_the_store_index_times_the_all_store_average():
+    price = price_today("eggs", FENWAY, DAY, TWO_STORES, NOISE, {"eggs": 25})
 
     assert price.cents == 36  # 1.2 * 30
     assert price.low_cents == round(30 * 1.2**0.2)  # the 10th percentile of the three ratios
@@ -157,4 +159,30 @@ def test_an_item_the_chain_never_had_is_priced_from_the_store_index_times_the_al
 
 def test_a_store_with_no_sightings_at_all_has_no_price():
     sightings = {"eggs": {BACK_BAY: [(DAY, math.log(30))]}}
-    assert price_today("eggs", FENWAY, DAY, sightings, NOISE) is None
+    assert price_today("eggs", FENWAY, DAY, sightings, NOISE, {}) is None
+
+
+def test_an_item_no_store_has_sold_is_priced_from_the_store_index_times_the_bls_average():
+    price = price_today("rice", FENWAY, DAY, TWO_STORES, NOISE, {"rice": 100})
+
+    assert price.cents == 120  # 1.2 * 100
+    assert price.low_cents == round(100 * 1.2**0.2)
+    assert price.high_cents == 120
+    assert price.source == "store index times the BLS U.S. average"
+    assert price.last_seen is None
+
+
+def test_an_item_no_store_has_sold_and_without_a_bls_price_has_no_price():
+    assert price_today("rice", FENWAY, DAY, TWO_STORES, NOISE, {}) is None
+
+
+def test_the_bls_price_is_the_latest_month_in_cents_per_catalog_unit():
+    con = connect(":memory:")
+    for series, month, cents in [
+        ("APU0000708111", date(2026, 9, 1), 348),
+        ("APU0000708111", date(2026, 10, 1), 360),  # eggs: 12 CT, so 30 cents an egg
+        ("APU0000709112", date(2026, 10, 1), 410),  # milk: 1 GAL
+    ]:
+        con.execute("INSERT INTO bls_prices VALUES (?, ?, ?)", [series, month, cents])
+
+    assert load_bls_cents(con, load_catalog()) == {"eggs": 30, "milk": 410}

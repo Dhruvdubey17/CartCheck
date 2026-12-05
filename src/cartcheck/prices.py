@@ -12,7 +12,7 @@ import numpy as np
 from scipy.optimize import minimize
 
 from cartcheck.catalog import CatalogItem
-from cartcheck.units import Size, unit_price_cents
+from cartcheck.units import Size, parse_size, unit_price_cents
 
 Z_80 = 1.2816  # an 80% range runs from the 10th to the 90th percentile of a normal
 MIN_REPEAT_SIGHTINGS = 10  # two parameters need more than a handful of prediction errors
@@ -25,6 +25,8 @@ FROM purchases p JOIN receipts r ON r.id = p.receipt_id
 WHERE NOT p.on_sale
 ORDER BY r.bought_on
 """
+
+LATEST_BLS = "SELECT series, arg_max(price_cents, month) FROM bls_prices GROUP BY series"
 
 
 @dataclass(frozen=True)
@@ -62,13 +64,24 @@ def load_sightings(con: duckdb.DuckDBPyConnection, catalog: dict[str, CatalogIte
             continue
         size = Size(amount, unit) if unit else None
         per_unit = unit_price_cents(cents, packs, size, catalog[item_id].unit)
-        if (
-            per_unit is None or per_unit <= 0
-        ):  # no size in the catalog's unit, a freebie or a refund
+        # No size in the catalog's unit, a freebie or a refund.
+        if per_unit is None or per_unit <= 0:
             continue
         stores = sightings.setdefault(item_id, {})
         stores.setdefault((chain, branch), []).append((day, math.log(per_unit)))
     return sightings
+
+
+def load_bls_cents(
+    con: duckdb.DuckDBPyConnection, catalog: dict[str, CatalogItem]
+) -> dict[str, int]:
+    """The latest BLS U.S. average price of each item, in cents per catalog unit."""
+    latest = dict(con.execute(LATEST_BLS).fetchall())
+    return {
+        item.id: unit_price_cents(latest[item.bls_series], 1, parse_size(item.bls_size), item.unit)
+        for item in catalog.values()
+        if item.bls_series in latest
+    }
 
 
 def predictive_variance(level: Level, day: date, noise: Noise) -> float:
@@ -158,12 +171,18 @@ def store_log_ratios(sightings: Sightings, store: tuple[str, str]) -> list[float
 
 
 def price_today(
-    item_id: str, store: tuple[str, str], today: date, sightings: Sightings, noise: Noise
+    item_id: str,
+    store: tuple[str, str],
+    today: date,
+    sightings: Sightings,
+    noise: Noise,
+    bls_cents: dict[str, int],
 ) -> Price | None:
     """Today's price from the first source that has data, in the order the sources are tried.
 
     1. this branch's sightings, 2. the chain's other branches pooled, 3. the store's price index
-    times the item's average across stores. None when no source applies.
+    times the item's average across stores, 4. the index times the item's BLS U.S. average price.
+    None when no source applies.
     """
     seen = sightings.get(item_id, {})
     if store in seen:
@@ -181,14 +200,21 @@ def price_today(
     # shortcut: a store sharing only a few items with others gets too narrow a range, widen it
     # once real receipts show how often that happens.
     ratios = store_log_ratios(sightings, store)
-    if not ratios or not seen:
+    if not ratios:
         return None
-    base = float(np.mean([mean_log_price(history) for history in seen.values()]))
+    if seen:
+        base = float(np.mean([mean_log_price(history) for history in seen.values()]))
+        source = "store index times the all-store average"
+    elif item_id in bls_cents:
+        base = math.log(bls_cents[item_id])
+        source = "store index times the BLS U.S. average"
+    else:
+        return None
     low, index, high = np.percentile(ratios, [10, 50, 90])
     return Price(
         cents=round(math.exp(base + index)),
         low_cents=round(math.exp(base + low)),
         high_cents=round(math.exp(base + high)),
-        source="store index times the all-store average",
+        source=source,
         last_seen=None,
     )
