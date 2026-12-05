@@ -20,6 +20,8 @@ from cartcheck.receipt import LineItem, Receipt
 DAY = date(2026, 9, 1)
 NOISE = Noise(q=1e-4, r=4e-3)
 BACK_BAY = ("Trader Joe's", "Back Bay")
+CAMBRIDGE = ("Trader Joe's", "Cambridge")
+SEAPORT = ("Trader Joe's", "Seaport")
 
 
 def test_a_kalman_step_grows_the_variance_over_the_gap_then_moves_halfway_to_the_sighting():
@@ -114,3 +116,21 @@ def test_a_sale_price_does_not_move_the_level():
         "milk": {store: [(DAY, pytest.approx(math.log(400)))]},
     }
     assert price_today("eggs", store, DAY + timedelta(days=8), sightings, NOISE).cents == 30
+
+
+def test_an_item_never_seen_at_the_branch_is_priced_from_the_chains_other_branches_pooled():
+    later = DAY + timedelta(days=14)
+    sightings = {
+        "eggs": {
+            BACK_BAY: [(DAY, math.log(30))],
+            SEAPORT: [(later, math.log(33))],
+            ("Star Market", "Fenway"): [(DAY, math.log(45))],
+        }
+    }
+
+    price = price_today("eggs", CAMBRIDGE, later + timedelta(days=1), sightings, NOISE)
+
+    level = run_filter([(DAY, math.log(30)), (later, math.log(33))], NOISE)
+    assert price.cents == round(math.exp(level.mean))
+    assert price.source == "seen at another Trader Joe's"
+    assert price.last_seen == later

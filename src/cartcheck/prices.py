@@ -129,18 +129,33 @@ def fit_noise(histories: list[list[tuple[date, float]]]) -> Noise:
     return Noise(*(float(value) for value in np.exp(fit.x)))
 
 
-def price_today(
-    item_id: str, store: tuple[str, str], today: date, sightings: Sightings, noise: Noise
-) -> Price | None:
-    here = sightings.get(item_id, {}).get(store)
-    if not here:
-        return None
-    level = run_filter(here, noise)
+def price_from_sightings(
+    sightings: list[tuple[date, float]], today: date, noise: Noise, source: str
+) -> Price:
+    level = run_filter(sightings, noise)
     half_width = Z_80 * math.sqrt(predictive_variance(level, today, noise))
     return Price(
         cents=round(math.exp(level.mean)),
         low_cents=round(math.exp(level.mean - half_width)),
         high_cents=round(math.exp(level.mean + half_width)),
-        source="seen here",
+        source=source,
         last_seen=level.last_seen,
     )
+
+
+def price_today(
+    item_id: str, store: tuple[str, str], today: date, sightings: Sightings, noise: Noise
+) -> Price | None:
+    """Today's price from this branch's sightings, else the chain's other branches pooled."""
+    seen = sightings.get(item_id, {})
+    if store in seen:
+        return price_from_sightings(seen[store], today, noise, "seen here")
+
+    chain, _ = store
+    at_chain = []
+    for (other_chain, _), history in seen.items():
+        if other_chain == chain:
+            at_chain += history
+    if at_chain:
+        return price_from_sightings(sorted(at_chain), today, noise, f"seen at another {chain}")
+    return None
