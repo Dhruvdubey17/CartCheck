@@ -26,7 +26,6 @@ from cartcheck.plan import Store, cheapest_plan
 from cartcheck.prices import (
     Z_80,
     Level,
-    Sightings,
     fit_noise,
     fit_noises,
     kalman_step,
@@ -34,6 +33,7 @@ from cartcheck.prices import (
     load_sightings,
     predictive_variance,
     prices_at,
+    sightings_through,
 )
 
 MIN_PURCHASE_DAYS = 4  # two gaps to learn from and one to hold out
@@ -156,17 +156,6 @@ ORDER BY person_id
 """
 
 
-def sightings_before(sightings: Sightings, day: date) -> Sightings:
-    """Only the sightings from before the day, so no price comes from a household's future."""
-    kept = {}
-    for item_id, stores in sightings.items():
-        for store, history in stores.items():
-            earlier = [sighting for sighting in history if sighting[0] < day]
-            if earlier:
-                kept.setdefault(item_id, {})[store] = earlier
-    return kept
-
-
 def backtest_plan(
     con: duckdb.DuckDBPyConnection,
     catalog: dict[str, CatalogItem],
@@ -215,7 +204,7 @@ def backtest_plan(
             [need.item_id for need in needs],
             [(store.chain, store.branch) for store in stores],
             on,
-            sightings_before(sightings, on),
+            sightings_through(sightings, last_day),
             noises,
             bls_cents,
         )

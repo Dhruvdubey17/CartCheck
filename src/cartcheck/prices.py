@@ -72,6 +72,17 @@ def load_sightings(con: duckdb.DuckDBPyConnection, catalog: dict[str, CatalogIte
     return sightings
 
 
+def sightings_through(sightings: Sightings, day: date) -> Sightings:
+    """Only the sightings up to and including the day, so a price never comes from later on."""
+    kept = {}
+    for item_id, stores in sightings.items():
+        for store, history in stores.items():
+            earlier = [sighting for sighting in history if sighting[0] <= day]
+            if earlier:
+                kept.setdefault(item_id, {})[store] = earlier
+    return kept
+
+
 def load_bls_cents(
     con: duckdb.DuckDBPyConnection, catalog: dict[str, CatalogItem]
 ) -> dict[str, int]:

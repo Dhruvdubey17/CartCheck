@@ -22,7 +22,13 @@ from cartcheck.db import connect, find_or_add_person, save_receipt
 from cartcheck.match import match_items
 from cartcheck.needs import WEEKDAYS, Need, needs_this_week, next_shop_day
 from cartcheck.plan import Line, Store, Subscription, WeekPlan, plan_week
-from cartcheck.prices import fit_noises, load_bls_cents, load_sightings, prices_at
+from cartcheck.prices import (
+    fit_noises,
+    load_bls_cents,
+    load_sightings,
+    prices_at,
+    sightings_through,
+)
 from cartcheck.read import parse_receipt
 from cartcheck.receipt import dollars
 
@@ -287,12 +293,14 @@ def plan_for(
 ) -> WeekPlan:
     """Prices each need at each store from everyone's receipts, then plans up to max_stops."""
     # q and r come from the public data, which has far more repeat sightings than receipts here.
+    # shortcut: fits every item on each run, about 8 seconds on the full public data. Fit once in
+    # cartcheck fetch and save the values if that wait gets in the way.
     noises = fit_noises(load_sightings(public, catalog), list(catalog))
     prices = prices_at(
         [need.item_id for need in needs],
         [(store.chain, store.branch) for store in stores],
         today,
-        load_sightings(con, catalog),
+        sightings_through(load_sightings(con, catalog), today),
         noises,
         load_bls_cents(public, catalog),
     )

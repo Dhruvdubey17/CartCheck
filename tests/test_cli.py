@@ -438,3 +438,11 @@ def test_backtest_runs_with_the_example_config_s_stop_times_and_person(
     assert capsys.readouterr().out == (
         "Wrote results/cycles.json, results/prices.json and results/plan.json.\n"
     )
+
+
+def test_a_plan_for_an_earlier_day_uses_only_prices_seen_by_then(golden_data_dir, capsys):
+    # Bananas at Trader Joe's: jo's receipt on 2026-11-21 is the last one by the 26th. alex's
+    # on 2026-11-28 comes later and must not count.
+    argv = ["--data-dir", str(golden_data_dir), "plan", "alex", "--on", "2026-11-26"]
+    assert main([*argv, "--max-stops", "3"]) == 0
+    assert "bananas, 2 lb         $1.18   seen 5 days ago here" in capsys.readouterr().out
