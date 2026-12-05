@@ -59,12 +59,13 @@ class Plan:
     time_cents: int  # what the stops' minutes are worth at the person's cents per hour
 
 
-def priced_line(need: Need, price: Price) -> Line:
+def priced_line(need: Need, price: Price, markup_percent: int) -> Line:
+    units = need.amount * (100 + markup_percent) / 100
     return Line(
         item_id=need.item_id,
-        cents=round(price.cents * need.amount),
-        low_cents=round(price.low_cents * need.amount),
-        high_cents=round(price.high_cents * need.amount),
+        cents=round(price.cents * units),
+        low_cents=round(price.low_cents * units),
+        high_cents=round(price.high_cents * units),
         source=price.source,
         last_seen=price.last_seen,
     )
@@ -95,14 +96,17 @@ def cheapest_plan(
         if covering:
             delivers[store] = covering[0]
 
-    # What buying item i at store s costs, for each pair that has a price.
-    shelf = {}
+    # What buying item i at store s costs, in person and delivered, for each pair with a price.
+    shelf, delivered = {}, {}
     for need in needs:
         for store in stores:
             price = prices.get((need.item_id, (store.chain, store.branch)))
-            if price is not None:
-                shelf[need.item_id, store] = priced_line(need, price)
-    delivered = {(i, s): line for (i, s), line in shelf.items() if s in delivers}
+            if price is None:
+                continue
+            shelf[need.item_id, store] = priced_line(need, price, 0)
+            if store in delivers:
+                markup = delivers[store].markup_percent
+                delivered[need.item_id, store] = priced_line(need, price, markup)
 
     problem = pulp.LpProblem("weekly_shop", pulp.LpMinimize)
     # Numbered names, because chain names can hold characters the solver's files don't allow.

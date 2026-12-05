@@ -111,3 +111,14 @@ def test_a_subscription_delivers_only_from_the_chains_it_covers():
     prices = priced(FAR_MARKET_BASKET, eggs=25)
     plan = cheapest_plan([EGGS], prices, [FAR_MARKET_BASKET], [target_only], 1200, 2)
     assert plan.orders[0].delivered_by == ""
+
+
+def test_a_delivered_item_costs_the_markup_more_and_the_marked_up_order_meets_the_minimum():
+    marked_up = Subscription("Instacart+", ("Market Basket",), 500, 1000, markup_percent=10)
+    # On the shelf 300 + 650 = 950, under the minimum. Delivered 330 + 715 = 1045, over it.
+    prices = priced(FAR_MARKET_BASKET, eggs=25, milk=325)
+    plan = cheapest_plan([EGGS, MILK], prices, [FAR_MARKET_BASKET], [marked_up], 1200, 2)
+    [order] = plan.orders
+    assert [(line.item_id, line.cents) for line in order.lines] == [("eggs", 330), ("milk", 715)]
+    assert (order.lines[0].low_cents, order.lines[0].high_cents) == (317, 343)
+    assert (order.fee_cents, plan.total_cents) == (0, 1045)
