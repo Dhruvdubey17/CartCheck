@@ -1,6 +1,6 @@
 """Backtests the models on the public data in data/public.duckdb and writes results/*.json.
 
-Run it with `uv run python -m cartcheck.backtest`.
+Run it with `cartcheck backtest`.
 """
 
 import json
@@ -13,7 +13,7 @@ from statistics import mean, median
 
 import duckdb
 
-from cartcheck.catalog import CatalogItem
+from cartcheck.catalog import CatalogItem, load_catalog
 from cartcheck.cycles import (
     days_per_pack,
     fit_priors,
@@ -247,13 +247,24 @@ def backtest_plan(
     }
 
 
-if __name__ == "__main__":
-    con = duckdb.connect("data/public.duckdb", read_only=True)
+def write_results(
+    con: duckdb.DuckDBPyConnection,
+    results_dir: Path,
+    minutes_per_stop: list[int],
+    cents_per_hour: int,
+    shop_day: str,
+) -> None:
+    """Runs every backtest and writes cycles.json, prices.json and plan.json, each with the commit
+    and the date."""
     commit = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
     stamp = {"commit": commit, "date": date.today().isoformat()}
-    Path("results").mkdir(exist_ok=True)
-    for name, backtest in [("cycles", backtest_cycles), ("prices", backtest_prices)]:
-        numbers = backtest(con) | stamp
-        Path(f"results/{name}.json").write_text(json.dumps(numbers, indent=2) + "\n")
+    results = {
+        "cycles": backtest_cycles(con),
+        "prices": backtest_prices(con),
+        "plan": backtest_plan(con, load_catalog(), minutes_per_stop, cents_per_hour, shop_day),
+    }
+    results_dir.mkdir(exist_ok=True)
+    for name, numbers in results.items():
+        (results_dir / f"{name}.json").write_text(json.dumps(numbers | stamp, indent=2) + "\n")

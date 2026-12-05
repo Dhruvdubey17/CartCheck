@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from cartcheck import public_data
+from cartcheck import backtest, public_data
 from cartcheck.cli import load_config, main
 from cartcheck.db import connect, save_receipt
 from cartcheck.receipt import LineItem, Receipt
@@ -420,3 +420,21 @@ def test_fetch_downloads_the_public_data_into_the_data_dir(tmp_path, monkeypatch
     assert data_dir == tmp_path
     assert "eggs" in catalog
     assert capsys.readouterr().out == f"Saved the public data to {tmp_path / 'public.duckdb'}.\n"
+
+
+def test_backtest_runs_with_the_example_config_s_stop_times_and_person(
+    tmp_path, monkeypatch, capsys
+):
+    calls = []
+    monkeypatch.setattr(backtest, "write_results", lambda *args: calls.append(args))
+    connect(tmp_path / "public.duckdb").close()
+
+    assert main(["--data-dir", str(tmp_path), "backtest"]) == 0
+
+    [(_, results_dir, minutes_per_stop, cents_per_hour, shop_day)] = calls
+    assert results_dir == Path("results")
+    assert minutes_per_stop == [60, 30, 25, 15, 25]
+    assert (cents_per_hour, shop_day) == (1500, "sunday")
+    assert capsys.readouterr().out == (
+        "Wrote results/cycles.json, results/prices.json and results/plan.json.\n"
+    )

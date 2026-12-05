@@ -15,7 +15,7 @@ from pathlib import Path
 
 import duckdb
 
-from cartcheck import public_data, read
+from cartcheck import backtest, public_data, read
 from cartcheck.catalog import CatalogItem, load_catalog
 from cartcheck.cycles import days_per_pack, fit_priors, purchase_days
 from cartcheck.db import connect, find_or_add_person, save_receipt
@@ -27,6 +27,9 @@ from cartcheck.read import parse_receipt
 from cartcheck.receipt import dollars
 
 MIN_RECEIPTS = 10
+# The backtests run from the repo root, with the example config's stops and person.
+EXAMPLE_CONFIG = Path("config.example.toml")
+RESULTS = Path("results")
 
 # What each config field must be, as the error message puts it.
 KINDS = {
@@ -376,12 +379,13 @@ def main(
     have_command = commands.add_parser("have", help='"still have some": pushes a run-out later')
     have_command.add_argument("person")
     have_command.add_argument("item", help="a catalog id, like eggs")
-    commands.add_parser("fetch", help="download the public data into the data dir")
     plan = commands.add_parser("plan", help="what to buy where this week")
     plan.add_argument("person")
     plan.add_argument("--max-stops", type=int, default=2, help="stores visited or delivering")
     for command in (needs, have_command, plan):
         command.add_argument("--on", type=date.fromisoformat, default=date.today(), help="a date")
+    commands.add_parser("fetch", help="download the public data into the data dir")
+    commands.add_parser("backtest", help="run the backtests and write results/*.json")
     args = parser.parse_args(argv)
 
     data_dir = Path(args.data_dir)
@@ -389,6 +393,19 @@ def main(
         if args.command == "fetch":
             public_data.fetch(data_dir, load_catalog())
             print(f"Saved the public data to {data_dir / 'public.duckdb'}.")
+            return 0
+        if args.command == "backtest":
+            example = load_config(EXAMPLE_CONFIG)
+            person = next(iter(example.people.values()))
+            minutes_per_stop = [store.minutes_per_stop for store in example.stores]
+            backtest.write_results(
+                open_public(data_dir),
+                RESULTS,
+                minutes_per_stop,
+                person.cents_per_hour,
+                person.shop_day,
+            )
+            print("Wrote results/cycles.json, results/prices.json and results/plan.json.")
             return 0
         config_path = data_dir / "config.toml"
         config = load_config(config_path)
