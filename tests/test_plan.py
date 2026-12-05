@@ -2,7 +2,7 @@ from datetime import date
 
 from cartcheck.cycles import RunOut
 from cartcheck.needs import Need
-from cartcheck.plan import Store, cheapest_plan
+from cartcheck.plan import Store, Subscription, cheapest_plan
 from cartcheck.prices import Price
 
 DAY = date(2026, 11, 20)
@@ -11,6 +11,14 @@ EGGS = Need("eggs", packs=1, amount=12.0, run_out=RUN_OUT)  # 12 ct
 MILK = Need("milk", packs=2, amount=2.0, run_out=RUN_OUT)  # 2 gal
 MARKET_BASKET = Store("Market Basket", "Somerville", minutes_per_stop=30)
 STAR_MARKET = Store("Star Market", "Fenway", minutes_per_stop=30)
+FAR_MARKET_BASKET = Store("Market Basket", "Somerville", minutes_per_stop=60)  # $12 at $12/h
+INSTACART = Subscription(
+    "Instacart+",
+    chains=("Market Basket",),
+    delivery_fee_cents=500,
+    free_delivery_minimum_cents=1000,
+    markup_percent=0,
+)
 
 
 def priced(store: Store, **cents_per_unit: int) -> dict[tuple[str, tuple[str, str]], Price]:
@@ -56,3 +64,24 @@ def test_max_stops_caps_how_many_stores_the_plan_uses():
 def test_there_is_no_plan_when_no_allowed_set_of_stores_has_every_item():
     prices = priced(MARKET_BASKET, eggs=25) | priced(STAR_MARKET, milk=200)
     assert cheapest_plan([EGGS, MILK], prices, [MARKET_BASKET, STAR_MARKET], [], 0, 1) is None
+
+
+def test_a_delivery_fee_is_waived_only_when_the_order_clears_the_minimum():
+    prices = priced(FAR_MARKET_BASKET, eggs=25, milk=400)
+
+    # $3 of eggs: delivered for 300 + 500 beats a stop worth 1200.
+    small = cheapest_plan([EGGS], prices, [FAR_MARKET_BASKET], [INSTACART], 1200, 2)
+    [order] = small.orders
+    assert (order.delivered_by, order.fee_cents) == ("Instacart+", 500)
+    assert (small.total_cents, small.low_cents, small.high_cents, small.time_cents) == (
+        800,
+        788,
+        812,
+        0,
+    )
+
+    # $11 clears the $10 minimum, so the fee is waived.
+    large = cheapest_plan([EGGS, MILK], prices, [FAR_MARKET_BASKET], [INSTACART], 1200, 2)
+    [order] = large.orders
+    assert (order.delivered_by, order.fee_cents) == ("Instacart+", 0)
+    assert large.total_cents == 1100
