@@ -143,10 +143,28 @@ def price_from_sightings(
     )
 
 
+def mean_log_price(history: list[tuple[date, float]]) -> float:
+    return float(np.mean([log_price for _, log_price in history]))
+
+
+def store_log_ratios(sightings: Sightings, store: tuple[str, str]) -> list[float]:
+    """Item by item, how far this store's average sits from the other stores' average, in logs."""
+    ratios = []
+    for stores in sightings.values():
+        others = [mean_log_price(h) for other, h in stores.items() if other != store]
+        if store in stores and others:
+            ratios.append(mean_log_price(stores[store]) - float(np.mean(others)))
+    return ratios
+
+
 def price_today(
     item_id: str, store: tuple[str, str], today: date, sightings: Sightings, noise: Noise
 ) -> Price | None:
-    """Today's price from this branch's sightings, else the chain's other branches pooled."""
+    """Today's price from the first source that has data, in the order the sources are tried.
+
+    1. this branch's sightings, 2. the chain's other branches pooled, 3. the store's price index
+    times the item's average across stores. None when no source applies.
+    """
     seen = sightings.get(item_id, {})
     if store in seen:
         return price_from_sightings(seen[store], today, noise, "seen here")
@@ -158,4 +176,19 @@ def price_today(
             at_chain += history
     if at_chain:
         return price_from_sightings(sorted(at_chain), today, noise, f"seen at another {chain}")
-    return None
+
+    # The index is the median ratio, and the 80% range spans the 10th to 90th percentile ratio.
+    # shortcut: a store sharing only a few items with others gets too narrow a range, widen it
+    # once real receipts show how often that happens.
+    ratios = store_log_ratios(sightings, store)
+    if not ratios or not seen:
+        return None
+    base = float(np.mean([mean_log_price(history) for history in seen.values()]))
+    low, index, high = np.percentile(ratios, [10, 50, 90])
+    return Price(
+        cents=round(math.exp(base + index)),
+        low_cents=round(math.exp(base + low)),
+        high_cents=round(math.exp(base + high)),
+        source="store index times the all-store average",
+        last_seen=None,
+    )

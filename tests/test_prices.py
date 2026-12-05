@@ -22,6 +22,7 @@ NOISE = Noise(q=1e-4, r=4e-3)
 BACK_BAY = ("Trader Joe's", "Back Bay")
 CAMBRIDGE = ("Trader Joe's", "Cambridge")
 SEAPORT = ("Trader Joe's", "Seaport")
+FENWAY = ("Star Market", "Fenway")
 
 
 def test_a_kalman_step_grows_the_variance_over_the_gap_then_moves_halfway_to_the_sighting():
@@ -134,3 +135,26 @@ def test_an_item_never_seen_at_the_branch_is_priced_from_the_chains_other_branch
     assert price.cents == round(math.exp(level.mean))
     assert price.source == "seen at another Trader Joe's"
     assert price.last_seen == later
+
+
+def test_an_item_the_chain_never_had_is_priced_from_the_store_index_times_the_all_store_average():
+    # Fenway runs 1.2, 1.2 and 1.0 times Back Bay on the items both have, so its index is 1.2.
+    sightings = {
+        "milk": {BACK_BAY: [(DAY, math.log(300))], FENWAY: [(DAY, math.log(360))]},
+        "bread": {BACK_BAY: [(DAY, math.log(200))], FENWAY: [(DAY, math.log(240))]},
+        "butter": {BACK_BAY: [(DAY, math.log(400))], FENWAY: [(DAY, math.log(400))]},
+        "eggs": {BACK_BAY: [(DAY, math.log(30))]},
+    }
+
+    price = price_today("eggs", FENWAY, DAY, sightings, NOISE)
+
+    assert price.cents == 36  # 1.2 * 30
+    assert price.low_cents == round(30 * 1.2**0.2)  # the 10th percentile of the three ratios
+    assert price.high_cents == 36
+    assert price.source == "store index times the all-store average"
+    assert price.last_seen is None
+
+
+def test_a_store_with_no_sightings_at_all_has_no_price():
+    sightings = {"eggs": {BACK_BAY: [(DAY, math.log(30))]}}
+    assert price_today("eggs", FENWAY, DAY, sightings, NOISE) is None
