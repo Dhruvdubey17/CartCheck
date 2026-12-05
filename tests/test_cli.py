@@ -190,3 +190,21 @@ def test_an_image_that_is_not_there_is_an_error(tmp_path, capsys):
     data_dir = data_dir_with(tmp_path, EXAMPLE_CONFIG)
     assert add(data_dir, [tmp_path / "market_basket.jpg"], fake_model()) == 2
     assert "market_basket.jpg: not saved, there's no file there." in capsys.readouterr().out
+
+
+def test_have_saves_that_the_person_still_has_some_of_an_item_on_a_day(tmp_path, capsys):
+    data_dir = data_dir_with(tmp_path, EXAMPLE_CONFIG)
+
+    assert main(["--data-dir", str(data_dir), "have", "alex", "eggs", "--on", "2026-12-04"]) == 0
+
+    assert capsys.readouterr().out == "Noted: alex still had some eggs, large on 2026-12-04.\n"
+    con = duckdb.connect(str(data_dir / "cartcheck.duckdb"), read_only=True)
+    assert con.execute("SELECT * FROM still_have").fetchall() == [(1, "eggs", date(2026, 12, 4))]
+
+
+def test_have_with_an_item_that_is_not_a_catalog_id_is_an_error_naming_the_closest(
+    tmp_path, capsys
+):
+    data_dir = data_dir_with(tmp_path, EXAMPLE_CONFIG)
+    assert main(["--data-dir", str(data_dir), "have", "alex", "egg"]) == 2
+    assert capsys.readouterr().err == "egg isn't a catalog id. The closest: eggs.\n"

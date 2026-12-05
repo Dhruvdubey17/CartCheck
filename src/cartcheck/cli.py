@@ -5,6 +5,7 @@ week, 2 an error.
 """
 
 import argparse
+import difflib
 import sys
 import tomllib
 from collections.abc import Callable
@@ -15,8 +16,8 @@ from pathlib import Path
 import duckdb
 
 from cartcheck import read
-from cartcheck.catalog import load_catalog
-from cartcheck.db import connect, save_receipt
+from cartcheck.catalog import CatalogItem, load_catalog
+from cartcheck.db import connect, find_or_add_person, save_receipt
 from cartcheck.match import match_items
 from cartcheck.needs import WEEKDAYS
 from cartcheck.plan import Store, Subscription
@@ -175,6 +176,26 @@ def add(
     return 2 if failed else 0
 
 
+def have(
+    con: duckdb.DuckDBPyConnection,
+    person: str,
+    item_id: str,
+    on: date,
+    catalog: dict[str, CatalogItem],
+) -> int:
+    """Saves that the person still had some of the item on that day."""
+    if item_id not in catalog:
+        closest = difflib.get_close_matches(item_id, catalog, n=3)
+        hint = f" The closest: {', '.join(closest)}." if closest else ""
+        raise ValueError(f"{item_id} isn't a catalog id.{hint}")
+    con.execute(
+        "INSERT INTO still_have VALUES ($person_id, $item_id, $on)",
+        {"person_id": find_or_add_person(con, person), "item_id": item_id, "on": on},
+    )
+    print(f"Noted: {person} still had some {catalog[item_id].name} on {on}.")
+    return 0
+
+
 def main(
     argv: list[str] | None = None,
     read_text: Callable[[Path], str] = read.read_text,
@@ -188,6 +209,11 @@ def main(
     add_command.add_argument("images", nargs="+", type=Path)
     needs = commands.add_parser("needs", help="this week's list, with run-out dates and ranges")
     needs.add_argument("person")
+    have_command = commands.add_parser("have", help='"still have some": pushes a run-out later')
+    have_command.add_argument("person")
+    have_command.add_argument("item", help="a catalog id, like eggs")
+    for command in (needs, have_command):
+        command.add_argument("--on", type=date.fromisoformat, default=date.today(), help="a date")
     args = parser.parse_args(argv)
 
     data_dir = Path(args.data_dir)
@@ -201,6 +227,8 @@ def main(
         con = connect(data_dir / "cartcheck.duckdb")
         if args.command == "add":
             return add(con, args.person, args.images, config.stores, read_text, ask_model)
+        if args.command == "have":
+            return have(con, args.person, args.item, args.on, load_catalog())
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
