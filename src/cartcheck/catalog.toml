@@ -173,7 +173,7 @@ dunnhumby = [
 [[items]]
 id = "ramen"
 name = "ramen"
-unit = "ct"
+unit = "lb"
 shelf_life_days = 365
 dunnhumby = [
     ["SOUP", "RAMEN NOODLES/RAMEN CUPS"],
@@ -595,7 +595,7 @@ dunnhumby = [
 [[items]]
 id = "frozen_pizza"
 name = "frozen pizza"
-unit = "ct"
+unit = "lb"
 shelf_life_days = 180
 dunnhumby = [
     ["FROZEN PIZZA", "PIZZA/TRADITIONAL"],
