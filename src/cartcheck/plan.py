@@ -94,6 +94,7 @@ def cheapest_plan(
         problem += pulp.lpSum(v for (i, _), v in in_person.items() if i == need.item_id) == 1
     for (_, store), bought in in_person.items():
         problem += bought <= visit[store]
+    problem += pulp.lpSum(visit.values()) <= max_stops
 
     stats = problem.solve(pulp.COIN_CMD(msg=False))
     if stats.status != pulp.LpSolveStatus.Optimal:

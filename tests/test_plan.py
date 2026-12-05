@@ -45,3 +45,14 @@ def test_a_cheap_item_is_not_worth_an_extra_stop():
     time_is_free = cheapest_plan([EGGS, MILK], prices, stores, [], 0, 2)
     assert [order.chain for order in time_is_free.orders] == ["Market Basket", "Star Market"]
     assert time_is_free.total_cents == 690
+
+
+def test_max_stops_caps_how_many_stores_the_plan_uses():
+    prices = priced(MARKET_BASKET, eggs=25, milk=200) | priced(STAR_MARKET, eggs=30, milk=195)
+    plan = cheapest_plan([EGGS, MILK], prices, [MARKET_BASKET, STAR_MARKET], [], 0, 1)
+    assert [order.chain for order in plan.orders] == ["Market Basket"]
+
+
+def test_there_is_no_plan_when_no_allowed_set_of_stores_has_every_item():
+    prices = priced(MARKET_BASKET, eggs=25) | priced(STAR_MARKET, milk=200)
+    assert cheapest_plan([EGGS, MILK], prices, [MARKET_BASKET, STAR_MARKET], [], 0, 1) is None
