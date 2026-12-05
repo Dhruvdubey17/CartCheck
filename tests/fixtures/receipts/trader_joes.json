@@ -1,0 +1,9 @@
+{"chain": "Trader Joe's", "branch": "899 Boylston St", "bought_on": "2026-12-02",
+ "lines": [
+  {"name": "GREEK NONFAT YOGURT 32OZ", "quantity": 1, "size": "32OZ", "price_cents": 449, "on_sale": false},
+  {"name": "BANANA EACH", "quantity": 2, "size": "", "price_cents": 46, "on_sale": false},
+  {"name": "JASMINE RICE 2 LB", "quantity": 1, "size": "2 LB", "price_cents": 399, "on_sale": false},
+  {"name": "TJ MANDARIN ORANGE CHICKEN", "quantity": 1, "size": "", "price_cents": 499, "on_sale": false},
+  {"name": "EVERYTHING BAGELS 6CT", "quantity": 1, "size": "6CT", "price_cents": 299, "on_sale": false}
+ ],
+ "tax_cents": 0, "total_cents": 1692}

@@ -1,0 +1,16 @@
+MARKET BASKET
+400 SOMERVILLE AVE
+SOMERVILLE MA 02143
+12/01/26 14:32 STORE 28
+GV EGGS LG 12CT              2.99
+MB 1% MILK 1 GAL             3.49
+BANANAS
+  2.14 LB @ 0.59/LB          1.26
+WHITE BREAD 20 OZ            1.99
+CHKN THIGHS BNLS
+  1.82 LB @ 2.99/LB          5.44
+SUBTOTAL                    15.17
+TAX                          0.00
+TOTAL                       15.17
+VISA ************4821       15.17
+CHANGE                       0.00

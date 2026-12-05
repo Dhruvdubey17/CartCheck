@@ -1,6 +1,6 @@
 from datetime import date
 
-from cartcheck.receipt import LineItem, Receipt, check_total
+from cartcheck.receipt import LineItem, Receipt, check_total, dollars
 
 
 def make_receipt(prices: list[int], total_cents: int, tax_cents: int = 0) -> Receipt:
@@ -37,3 +37,9 @@ def test_a_three_cent_gap_fails():
 
 def test_an_empty_receipt_is_rejected():
     assert not check_total(make_receipt([], total_cents=0))
+
+
+def test_cents_print_as_dollars():
+    assert dollars(1517) == "$15.17"
+    assert dollars(5) == "$0.05"
+    assert dollars(-100) == "-$1.00"

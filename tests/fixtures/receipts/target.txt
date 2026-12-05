@@ -1,0 +1,16 @@
+TARGET
+Boston Fenway
+1341 Boylston St
+Boston, MA 02215
+GROCERY
+GOOD&GATHER EGGS 12CT      N    3.19
+GG SHRED CHEDDAR 8 OZ      N    2.49
+CHEERIOS 18 OZ             N    4.29
+HOME
+UP&UP PAPER TOWELS 6PK     T    8.99
+SUBTOTAL                       18.96
+T = MA TAX 6.25000 on 8.99      0.56
+TOTAL                          19.52
+*5514 VISA CHARGE              19.52
+REF # 40211973352816
+12/04/2026 07:41 PM

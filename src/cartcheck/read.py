@@ -1,0 +1,78 @@
+"""Reads a receipt image into a checked Receipt, using Apple Vision and then the local model.
+
+The raw OCR text stays in memory. Only the Receipt's fields are ever saved.
+"""
+
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+import ollama
+from pydantic import ValidationError
+
+from cartcheck.receipt import Receipt, check_total, dollars
+
+MODEL = "qwen3:4b"
+
+PROMPT = """Read this grocery receipt and return it as JSON.
+- lines: one entry per item bought. name: the item text as printed. quantity: how many packs, 1
+  unless the receipt shows a count like "2 @ 0.23". size: the size as printed, like 12CT, 32 OZ or
+  2.14 LB, or "" if there is none. price_cents: the line's price in whole cents (2.99 is 299).
+- When a discount or savings line follows an item, subtract it from that item's price and set
+  on_sale to true.
+- Skip payment, card, change, loyalty, rewards, tax summary, subtotal, total and cashier lines.
+  They are not items.
+- tax_cents: the sales tax charged, 0 if none. total_cents: the total paid.
+- chain: the store's name. branch: the street address printed at the top.
+- bought_on: the purchase date as YYYY-MM-DD.
+
+Receipt:
+{text}"""
+
+# A run of masking characters, as in VISA ************4821 or XXXXXXXXXXXX7710.
+MASKED_NUMBER = re.compile(r"[X*#]{4,}", re.IGNORECASE)
+
+
+def read_text(image: Path) -> str:
+    # Imported here because ocrmac installs only on macOS.
+    from ocrmac import ocrmac
+
+    # shortcut: lines come in Vision's order, not grouped into rows. Group by row if real
+    # receipts (M11) show prices split from their names.
+    return "\n".join(text for text, _confidence, _box in ocrmac.OCR(str(image)).recognize())
+
+
+def ask_local_model(prompt: str, schema: dict) -> str:
+    response = ollama.chat(
+        model=MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        format=schema,
+        think=False,
+        options={"temperature": 0},
+    )
+    return response.message.content
+
+
+def parse_receipt(text: str, ask_model: Callable[[str, dict], str]) -> Receipt:
+    answer = ask_model(PROMPT.format(text=text), Receipt.model_json_schema())
+    try:
+        receipt = Receipt.model_validate_json(answer)
+    except ValidationError as error:
+        raise ValueError(f"the model's answer doesn't fit a receipt: {error}") from error
+
+    # A card, account or loyalty number must never be saved, even if the model calls it an item.
+    kept = [
+        line
+        for line in receipt.lines
+        if sum(char.isdigit() for char in line.name) < 8 and not MASKED_NUMBER.search(line.name)
+    ]
+    receipt = receipt.model_copy(update={"lines": kept})
+
+    if not check_total(receipt):
+        counted = sum(line.price_cents for line in receipt.lines) + receipt.tax_cents
+        listed = "\n".join(f"  {line.name}  {dollars(line.price_cents)}" for line in receipt.lines)
+        raise ValueError(
+            f"lines and tax come to {dollars(counted)} but the receipt says "
+            f"{dollars(receipt.total_cents)}:\n{listed}\n  tax  {dollars(receipt.tax_cents)}"
+        )
+    return receipt

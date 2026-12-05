@@ -1,0 +1,9 @@
+{"chain": "Whole Foods", "branch": "15 Westland Ave", "bought_on": "2026-12-04",
+ "lines": [
+  {"name": "365 ORG LARGE BROWN EGGS 12CT", "quantity": 1, "size": "12CT", "price_cents": 549, "on_sale": false},
+  {"name": "365 WHOLE MILK 1 GAL", "quantity": 1, "size": "1 GAL", "price_cents": 529, "on_sale": false},
+  {"name": "ORG STRAWBERRIES 1 LB", "quantity": 1, "size": "1 LB", "price_cents": 399, "on_sale": true},
+  {"name": "AVOCADO HASS", "quantity": 2, "size": "", "price_cents": 300, "on_sale": false},
+  {"name": "CHICKEN BREAST BNLS", "quantity": 1, "size": "1.24 LB", "price_cents": 743, "on_sale": false}
+ ],
+ "tax_cents": 0, "total_cents": 2520}

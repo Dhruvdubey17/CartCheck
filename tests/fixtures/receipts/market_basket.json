@@ -1,0 +1,9 @@
+{"chain": "Market Basket", "branch": "400 Somerville Ave", "bought_on": "2026-12-01",
+ "lines": [
+  {"name": "GV EGGS LG 12CT", "quantity": 1, "size": "12CT", "price_cents": 299, "on_sale": false},
+  {"name": "MB 1% MILK 1 GAL", "quantity": 1, "size": "1 GAL", "price_cents": 349, "on_sale": false},
+  {"name": "BANANAS", "quantity": 1, "size": "2.14 LB", "price_cents": 126, "on_sale": false},
+  {"name": "WHITE BREAD 20 OZ", "quantity": 1, "size": "20 OZ", "price_cents": 199, "on_sale": false},
+  {"name": "CHKN THIGHS BNLS", "quantity": 1, "size": "1.82 LB", "price_cents": 544, "on_sale": false}
+ ],
+ "tax_cents": 0, "total_cents": 1517}

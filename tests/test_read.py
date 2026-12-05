@@ -1,0 +1,99 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from cartcheck.read import ask_local_model, parse_receipt, read_text
+from cartcheck.receipt import check_total
+
+RECEIPTS = Path(__file__).parent / "fixtures" / "receipts"
+CHAINS = ["market_basket", "trader_joes", "star_market", "whole_foods", "target"]
+
+
+def fake_model(answer: str, prompts: list[str] | None = None):
+    def ask_model(prompt: str, schema: dict) -> str:
+        if prompts is not None:
+            prompts.append(prompt)
+        return answer
+
+    return ask_model
+
+
+def fixture_answer(chain: str) -> dict:
+    return json.loads((RECEIPTS / f"{chain}.json").read_text())
+
+
+@pytest.mark.parametrize("chain", CHAINS)
+def test_a_good_receipt_from_each_chain_is_read(chain):
+    text = (RECEIPTS / f"{chain}.txt").read_text()
+    receipt = parse_receipt(text, fake_model(json.dumps(fixture_answer(chain))))
+    assert receipt.lines
+    assert check_total(receipt)
+
+
+def test_the_prompt_carries_the_receipt_text_and_says_to_skip_card_lines():
+    prompts = []
+    text = (RECEIPTS / "market_basket.txt").read_text()
+    parse_receipt(text, fake_model(json.dumps(fixture_answer("market_basket")), prompts))
+    assert text in prompts[0]
+    assert "card" in prompts[0]
+
+
+def test_a_model_answer_that_is_not_json_is_rejected():
+    with pytest.raises(ValueError, match="doesn't fit a receipt"):
+        parse_receipt("TOTAL 1.00", fake_model("Sure! Here is the receipt: {"))
+
+
+def test_a_price_in_dollars_instead_of_cents_is_rejected():
+    answer = fixture_answer("market_basket")
+    answer["lines"][0]["price_cents"] = 2.99
+    with pytest.raises(ValueError, match="doesn't fit a receipt"):
+        parse_receipt("", fake_model(json.dumps(answer)))
+
+
+@pytest.mark.parametrize(
+    "name", ["VISA ************4821", "CARD NO: XXXXXXXXXXXX7710", "REF # 40211973352816"]
+)
+def test_a_card_or_account_number_slipped_in_as_an_item_is_dropped(name):
+    answer = fixture_answer("market_basket")
+    answer["lines"].append({"name": name, "price_cents": 0})
+    receipt = parse_receipt("", fake_model(json.dumps(answer)))
+    assert all(line.name != name for line in receipt.lines)
+    assert len(receipt.lines) == 5
+
+
+def test_a_total_that_does_not_match_is_rejected_with_the_lines_and_the_gap():
+    answer = fixture_answer("market_basket")
+    answer["total_cents"] = 1617
+    with pytest.raises(ValueError) as error:
+        parse_receipt("", fake_model(json.dumps(answer)))
+    assert "$15.17" in str(error.value)
+    assert "$16.17" in str(error.value)
+    assert "GV EGGS LG 12CT" in str(error.value)
+
+
+@pytest.mark.real_ocr
+@pytest.mark.skipif(sys.platform != "darwin", reason="Apple Vision runs only on macOS")
+def test_apple_vision_reads_a_drawn_receipt(tmp_path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    lines = (RECEIPTS / "market_basket.txt").read_text().splitlines()
+    image = Image.new("RGB", (900, 60 + 44 * len(lines)), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=32)
+    for row, line in enumerate(lines):
+        draw.text((30, 30 + 44 * row), line, fill="black", font=font)
+    path = tmp_path / "receipt.png"
+    image.save(path)
+
+    text = read_text(path)
+    for name in ["EGGS", "MILK", "BANANAS", "BREAD", "TOTAL"]:
+        assert name in text.upper()
+
+
+@pytest.mark.real_model
+def test_the_local_model_reads_fixture_receipt_text():
+    text = (RECEIPTS / "market_basket.txt").read_text()
+    receipt = parse_receipt(text, ask_local_model)
+    assert check_total(receipt)

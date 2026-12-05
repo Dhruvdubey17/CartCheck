@@ -1,0 +1,9 @@
+{"chain": "Star Market", "branch": "33 Kilmarnock St", "bought_on": "2026-12-03",
+ "lines": [
+  {"name": "SIGNATURE SPAGHETTI 16OZ", "quantity": 1, "size": "16OZ", "price_cents": 129, "on_sale": false},
+  {"name": "RAGU PASTA SAUCE 24 OZ", "quantity": 1, "size": "24 OZ", "price_cents": 279, "on_sale": true},
+  {"name": "STAR 2% MILK 1/2 GAL", "quantity": 1, "size": "1/2 GAL", "price_cents": 299, "on_sale": false},
+  {"name": "TROPICANA OJ 52 FL OZ", "quantity": 1, "size": "52 FL OZ", "price_cents": 449, "on_sale": false},
+  {"name": "GALA APPLES 3 LB BAG", "quantity": 1, "size": "3 LB", "price_cents": 499, "on_sale": false}
+ ],
+ "tax_cents": 0, "total_cents": 1655}

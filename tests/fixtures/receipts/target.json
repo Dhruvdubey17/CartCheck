@@ -1,0 +1,8 @@
+{"chain": "Target", "branch": "1341 Boylston St", "bought_on": "2026-12-04",
+ "lines": [
+  {"name": "GOOD&GATHER EGGS 12CT", "quantity": 1, "size": "12CT", "price_cents": 319, "on_sale": false},
+  {"name": "GG SHRED CHEDDAR 8 OZ", "quantity": 1, "size": "8 OZ", "price_cents": 249, "on_sale": false},
+  {"name": "CHEERIOS 18 OZ", "quantity": 1, "size": "18 OZ", "price_cents": 429, "on_sale": false},
+  {"name": "UP&UP PAPER TOWELS 6PK", "quantity": 1, "size": "6PK", "price_cents": 899, "on_sale": false}
+ ],
+ "tax_cents": 56, "total_cents": 1952}
