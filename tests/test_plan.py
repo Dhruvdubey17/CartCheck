@@ -1,0 +1,33 @@
+from datetime import date
+
+from cartcheck.cycles import RunOut
+from cartcheck.needs import Need
+from cartcheck.plan import Store, cheapest_plan
+from cartcheck.prices import Price
+
+DAY = date(2026, 11, 20)
+RUN_OUT = RunOut(median=DAY, low=DAY, high=DAY)
+EGGS = Need("eggs", packs=1, amount=12.0, run_out=RUN_OUT)  # 12 ct
+MILK = Need("milk", packs=2, amount=2.0, run_out=RUN_OUT)  # 2 gal
+MARKET_BASKET = Store("Market Basket", "Somerville", minutes_per_stop=30)
+STAR_MARKET = Store("Star Market", "Fenway", minutes_per_stop=30)
+
+
+def priced(store: Store, **cents_per_unit: int) -> dict[tuple[str, tuple[str, str]], Price]:
+    """Prices seen at this store on DAY, each with a range of 1 cent either side."""
+    return {
+        (item, (store.chain, store.branch)): Price(cents, cents - 1, cents + 1, "seen here", DAY)
+        for item, cents in cents_per_unit.items()
+    }
+
+
+def test_one_store_cheapest_for_everything_gets_the_whole_list():
+    prices = priced(MARKET_BASKET, eggs=25, milk=200) | priced(STAR_MARKET, eggs=30, milk=210)
+    plan = cheapest_plan([EGGS, MILK], prices, [MARKET_BASKET, STAR_MARKET], [], 1200, 2)
+
+    [order] = plan.orders
+    assert (order.chain, order.branch) == ("Market Basket", "Somerville")
+    # Each line costs the price per unit times the amount needed: 12 x 25 and 2 x 200.
+    assert [(line.item_id, line.cents) for line in order.lines] == [("eggs", 300), ("milk", 400)]
+    assert (order.lines[0].source, order.lines[0].last_seen) == ("seen here", DAY)
+    assert (plan.total_cents, plan.low_cents, plan.high_cents) == (700, 686, 714)
