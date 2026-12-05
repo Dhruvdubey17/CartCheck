@@ -12,9 +12,16 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+import duckdb
+
 from cartcheck import read
+from cartcheck.catalog import load_catalog
+from cartcheck.db import connect, save_receipt
+from cartcheck.match import match_items
 from cartcheck.needs import WEEKDAYS
 from cartcheck.plan import Store, Subscription
+from cartcheck.read import parse_receipt
+from cartcheck.receipt import dollars
 
 # What each config field must be, as the error message puts it.
 KINDS = {
@@ -123,6 +130,51 @@ def load_config(path: Path) -> Config:
     return Config(people=people, stores=stores)
 
 
+def add(
+    con: duckdb.DuckDBPyConnection,
+    person: str,
+    images: list[Path],
+    stores: dict[Store, str],
+    read_text: Callable[[Path], str],
+    ask_model: Callable[[str, dict], str],
+) -> int:
+    """Reads each receipt, saves the ones that add up, and prints what was read."""
+    catalog = load_catalog()
+    failed = False
+    for image in images:
+        if not image.is_file():
+            print(f"{image}: not saved, there's no file there.")
+            failed = True
+            continue
+        try:
+            receipt = parse_receipt(read_text(image), ask_model)
+        except ValueError as error:
+            print(f"{image}: not saved, {error}")
+            failed = True
+            continue
+
+        # The model reads the branch as the address printed on the receipt.
+        known = [s for s, address in stores.items() if address.lower() in receipt.branch.lower()]
+        if known:
+            receipt = receipt.model_copy(
+                update={"chain": known[0].chain, "branch": known[0].branch}
+            )
+        names = [line.name for line in receipt.lines]
+        item_ids = match_items(names, receipt.chain, catalog, ask_model, con)
+        save_receipt(con, person, receipt, item_ids)
+
+        print(
+            f"{image}: {receipt.chain} ({receipt.branch}), {receipt.bought_on}, "
+            f"{dollars(receipt.total_cents)}, saved"
+        )
+        if not known:
+            print("  No store in the config has this receipt's address, so it was saved as read.")
+        width = max(len(name) for name in names)
+        for line, item_id in zip(receipt.lines, item_ids, strict=True):
+            print(f"  {line.name:<{width}}  {dollars(line.price_cents):>7}  {item_id}")
+    return 2 if failed else 0
+
+
 def main(
     argv: list[str] | None = None,
     read_text: Callable[[Path], str] = read.read_text,
@@ -131,6 +183,9 @@ def main(
     parser = argparse.ArgumentParser(prog="cartcheck", description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", default="data", help="where the databases and config live")
     commands = parser.add_subparsers(dest="command", required=True)
+    add_command = commands.add_parser("add", help="read receipts and save the ones that add up")
+    add_command.add_argument("person")
+    add_command.add_argument("images", nargs="+", type=Path)
     needs = commands.add_parser("needs", help="this week's list, with run-out dates and ranges")
     needs.add_argument("person")
     args = parser.parse_args(argv)
@@ -143,6 +198,9 @@ def main(
             raise ValueError(
                 f"{args.person} isn't in {config_path}. Add a [[people]] entry for them."
             )
+        con = connect(data_dir / "cartcheck.duckdb")
+        if args.command == "add":
+            return add(con, args.person, args.images, config.stores, read_text, ask_model)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
