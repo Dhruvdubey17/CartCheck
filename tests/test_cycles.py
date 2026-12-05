@@ -3,7 +3,7 @@ from datetime import date
 import numpy as np
 import pytest
 
-from cartcheck.cycles import days_per_pack, population_prior
+from cartcheck.cycles import Prior, days_per_pack, population_prior, update
 
 
 def test_days_per_pack_divides_each_gap_by_the_packs_bought_at_its_start():
@@ -42,3 +42,8 @@ def test_a_population_whose_person_averages_agree_still_gets_a_prior():
 def test_a_population_whose_gaps_never_vary_has_no_prior():
     with pytest.raises(ValueError, match="never vary"):
         population_prior([[5.0, 5.0], [7.0, 7.0]])
+
+
+def test_the_update_adds_n_times_k_to_a_and_the_days_to_b():
+    # 3 gaps of shape 2 add 6 to a; 3 + 5 + 4 days add 12 to b.
+    assert update(Prior(k=2.0, a=5.0, b=20.0), [3.0, 5.0, 4.0]) == Prior(k=2.0, a=11.0, b=32.0)

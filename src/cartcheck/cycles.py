@@ -50,3 +50,8 @@ def population_prior(days_by_person: list[list[float]]) -> Prior:
     a = 2 + mean**2 / spread_between
     k = mean**2 * (a - 1) / (spread_within * (a - 2))
     return Prior(k=float(k), a=float(a), b=float(mean * (a - 1) / k))
+
+
+def update(prior: Prior, days: list[float]) -> Prior:
+    """The conjugate update of the rate's prior with one person's days per pack."""
+    return Prior(k=prior.k, a=prior.a + len(days) * prior.k, b=prior.b + sum(days))
