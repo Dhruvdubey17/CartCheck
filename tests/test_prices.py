@@ -4,14 +4,18 @@ from datetime import date, timedelta
 import numpy as np
 import pytest
 
+from cartcheck.catalog import load_catalog
+from cartcheck.db import connect, save_receipt
 from cartcheck.prices import (
     Level,
     Noise,
     fit_noise,
     kalman_step,
+    load_sightings,
     price_today,
     run_filter,
 )
+from cartcheck.receipt import LineItem, Receipt
 
 DAY = date(2026, 9, 1)
 NOISE = Noise(q=1e-4, r=4e-3)
@@ -82,3 +86,31 @@ def test_the_range_widens_with_the_days_since_the_last_sighting():
     assert stale.cents == fresh.cents
     assert stale.low_cents < fresh.low_cents
     assert stale.high_cents > fresh.high_cents
+
+
+def test_a_sale_price_does_not_move_the_level():
+    con = connect(":memory:")
+    lines = [
+        (DAY, LineItem(name="EGGS LG 12CT", price_cents=360)),
+        (DAY, LineItem(name="MILK 1 GAL", price_cents=400)),
+        (DAY, LineItem(name="GUM", price_cents=150)),
+        (DAY + timedelta(days=7), LineItem(name="EGGS LG 12CT", price_cents=180, on_sale=True)),
+    ]
+    for (day, line), item_id in zip(lines, ["eggs", "milk", "other", "eggs"], strict=True):
+        receipt = Receipt(
+            chain="Market Basket",
+            branch="Somerville",
+            bought_on=day,
+            lines=[line],
+            total_cents=line.price_cents,
+        )
+        save_receipt(con, "dhruv", receipt, [item_id])
+
+    sightings = load_sightings(con, load_catalog())
+
+    store = ("Market Basket", "Somerville")
+    assert sightings == {
+        "eggs": {store: [(DAY, pytest.approx(math.log(30)))]},
+        "milk": {store: [(DAY, pytest.approx(math.log(400)))]},
+    }
+    assert price_today("eggs", store, DAY + timedelta(days=8), sightings, NOISE).cents == 30

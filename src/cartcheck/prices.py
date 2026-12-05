@@ -7,11 +7,24 @@ import math
 from dataclasses import dataclass
 from datetime import date
 
+import duckdb
 import numpy as np
 from scipy.optimize import minimize
 
+from cartcheck.catalog import CatalogItem
+from cartcheck.units import Size, unit_price_cents
+
 Z_80 = 1.2816  # an 80% range runs from the 10th to the 90th percentile of a normal
 MIN_REPEAT_SIGHTINGS = 10  # two parameters need more than a handful of prediction errors
+
+# Sale prices never enter the level: a sale says little about next week's shelf price.
+REGULAR_PRICES = """
+SELECT p.item_id, r.chain, r.branch, r.bought_on, p.price_cents, p.quantity,
+       p.size_amount, p.size_unit
+FROM purchases p JOIN receipts r ON r.id = p.receipt_id
+WHERE NOT p.on_sale
+ORDER BY r.bought_on
+"""
 
 
 @dataclass(frozen=True)
@@ -38,6 +51,24 @@ class Price:
     high_cents: int  # 90th percentile
     source: str
     last_seen: date | None
+
+
+def load_sightings(con: duckdb.DuckDBPyConnection, catalog: dict[str, CatalogItem]) -> Sightings:
+    sightings = {}
+    for item_id, chain, branch, day, cents, packs, amount, unit in con.execute(
+        REGULAR_PRICES
+    ).fetchall():
+        if item_id not in catalog:
+            continue
+        size = Size(amount, unit) if unit else None
+        per_unit = unit_price_cents(cents, packs, size, catalog[item_id].unit)
+        if (
+            per_unit is None or per_unit <= 0
+        ):  # no size in the catalog's unit, a freebie or a refund
+            continue
+        stores = sightings.setdefault(item_id, {})
+        stores.setdefault((chain, branch), []).append((day, math.log(per_unit)))
+    return sightings
 
 
 def predictive_variance(level: Level, day: date, noise: Noise) -> float:
