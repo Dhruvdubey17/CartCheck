@@ -377,9 +377,33 @@ def golden_data_dir(tmp_path: Path) -> Path:
         (["needs", "alex", "--on", "2026-11-30"], 0, "needs.txt"),
         (["needs", "sam", "--on", "2026-09-27"], 1, "needs_nothing_due.txt"),
         (["needs", "jo", "--on", "2026-11-30"], 2, "too_few_receipts.txt"),
+        (["plan", "alex", "--on", "2026-11-30"], 0, "plan.txt"),
+        (["plan", "sam", "--on", "2026-09-27"], 1, "needs_nothing_due.txt"),
+        (["plan", "jo", "--on", "2026-11-30"], 2, "too_few_receipts.txt"),
     ],
 )
 def test_the_output_matches_the_golden_file(golden_data_dir, capsys, argv, code, golden):
     assert main(["--data-dir", str(golden_data_dir), *argv]) == code
     captured = capsys.readouterr()
     assert captured.out + captured.err == (GOLDEN / golden).read_text()
+
+
+def test_the_plan_says_when_one_more_stop_would_not_be_worth_it(golden_data_dir, capsys):
+    argv = ["--data-dir", str(golden_data_dir), "plan", "alex", "--on", "2026-11-30"]
+    assert main([*argv, "--max-stops", "3"]) == 0
+    first_line = capsys.readouterr().out.splitlines()[0]
+    assert first_line == (
+        "Plan for alex, week of 2026-12-06 "
+        "(one more stop wouldn't save enough to be worth the trip)"
+    )
+
+
+def test_max_stops_below_one_is_an_error(golden_data_dir, capsys):
+    assert main(["--data-dir", str(golden_data_dir), "plan", "alex", "--max-stops", "0"]) == 2
+    assert capsys.readouterr().err == "--max-stops needs to be 1 or more.\n"
+
+
+def test_needs_without_the_public_data_says_to_fetch_it(golden_data_dir, capsys):
+    (golden_data_dir / "public.duckdb").unlink()
+    assert main(["--data-dir", str(golden_data_dir), "needs", "alex"]) == 2
+    assert "Run cartcheck fetch first." in capsys.readouterr().err

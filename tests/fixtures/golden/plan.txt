@@ -1,0 +1,10 @@
+Plan for alex, week of 2026-12-06 (3 stops would save $0.20 more; capped at 2)
+
+Market Basket (Somerville), in person, about $4.38
+  bananas, 2 lb         $1.38   seen 16 days ago here
+  eggs, large, 12 ct    $3.00   seen 16 days ago here
+Star Market (Fenway), in person, about $3.29
+  milk, 1 gal           $3.29   seen 9 days ago here
+
+Total about $7.67 (range $7.36 to $7.99). Cheapest single store: Market Basket (Somerville), about $7.87.
+Items left out (too little purchase history to predict): 1.

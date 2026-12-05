@@ -21,7 +21,8 @@ from cartcheck.cycles import days_per_pack, fit_priors, purchase_days
 from cartcheck.db import connect, find_or_add_person, save_receipt
 from cartcheck.match import match_items
 from cartcheck.needs import WEEKDAYS, Need, needs_this_week, next_shop_day
-from cartcheck.plan import Store, Subscription
+from cartcheck.plan import Line, Store, Subscription, WeekPlan, plan_week
+from cartcheck.prices import fit_noises, load_bls_cents, load_sightings, prices_at
 from cartcheck.read import parse_receipt
 from cartcheck.receipt import dollars
 
@@ -271,6 +272,94 @@ def print_needs(
         )
 
 
+def plan_for(
+    con: duckdb.DuckDBPyConnection,
+    public: duckdb.DuckDBPyConnection,
+    person: Person,
+    needs: list[Need],
+    stores: list[Store],
+    today: date,
+    max_stops: int,
+    catalog: dict[str, CatalogItem],
+) -> WeekPlan:
+    """Prices each need at each store from everyone's receipts, then plans up to max_stops."""
+    # q and r come from the public data, which has far more repeat sightings than receipts here.
+    noises = fit_noises(load_sightings(public, catalog), list(catalog))
+    prices = prices_at(
+        [need.item_id for need in needs],
+        [(store.chain, store.branch) for store in stores],
+        today,
+        load_sightings(con, catalog),
+        noises,
+        load_bls_cents(public, catalog),
+    )
+    return plan_week(
+        needs, prices, stores, list(person.subscriptions), person.cents_per_hour, max_stops
+    )
+
+
+def price_source(line: Line, today: date) -> str:
+    """Where a price came from and how old it is, as in "seen 6 days ago here"."""
+    if line.last_seen is None:
+        return line.source
+    days = (today - line.last_seen).days
+    ago = "1 day ago" if days == 1 else f"{days} days ago"
+    return f"seen {ago} {line.source.removeprefix('seen ')}"
+
+
+def print_plan(
+    name: str,
+    week: WeekPlan,
+    needs: list[Need],
+    next_shop: date,
+    today: date,
+    catalog: dict[str, CatalogItem],
+) -> None:
+    """Prints the plan at the cap, the last of week.by_stops but one, and what the last saves."""
+    *_, plan, one_more = week.by_stops
+    max_stops = len(week.by_stops) - 1
+    if plan is None:
+        raise ValueError(
+            f"With at most {max_stops} stops, no plan covers {name}'s whole list. "
+            f"Try --max-stops {max_stops + 1}."
+        )
+    saving = plan.total_cents - one_more.total_cents if one_more else 0
+    if saving > 0:
+        hint = f"{max_stops + 1} stops would save {dollars(saving)} more; capped at {max_stops}"
+    else:
+        hint = "one more stop wouldn't save enough to be worth the trip"
+    print(f"Plan for {name}, week of {next_shop} ({hint})")
+    print()
+
+    labels = {need.item_id: item_label(need, catalog) for need in needs}
+    width = max(len(label) for label in labels.values())
+    for order in plan.orders:
+        how = f"delivered by {order.delivered_by}" if order.delivered_by else "in person"
+        if order.fee_cents:
+            how += f" with a {dollars(order.fee_cents)} fee"
+        cents = sum(line.cents for line in order.lines) + order.fee_cents
+        print(f"{order.chain} ({order.branch}), {how}, about {dollars(cents)}")
+        for line in order.lines:
+            print(
+                f"  {labels[line.item_id]:<{width}}  {dollars(line.cents):>7}   "
+                f"{price_source(line, today)}"
+            )
+    print()
+
+    total = (
+        f"Total about {dollars(plan.total_cents)} "
+        f"(range {dollars(plan.low_cents)} to {dollars(plan.high_cents)})."
+    )
+    if week.single_store is None:
+        print(f"{total} No single store has everything on the list.")
+        return
+    [order] = week.single_store.orders
+    print(
+        f"{total} Cheapest single store: {order.chain} ({order.branch}), "
+        f"about {dollars(week.single_store.total_cents)}."
+    )
+
+
 def main(
     argv: list[str] | None = None,
     read_text: Callable[[Path], str] = read.read_text,
@@ -287,7 +376,10 @@ def main(
     have_command = commands.add_parser("have", help='"still have some": pushes a run-out later')
     have_command.add_argument("person")
     have_command.add_argument("item", help="a catalog id, like eggs")
-    for command in (needs, have_command):
+    plan = commands.add_parser("plan", help="what to buy where this week")
+    plan.add_argument("person")
+    plan.add_argument("--max-stops", type=int, default=2, help="stores visited or delivering")
+    for command in (needs, have_command, plan):
         command.add_argument("--on", type=date.fromisoformat, default=date.today(), help="a date")
     args = parser.parse_args(argv)
 
@@ -306,11 +398,22 @@ def main(
         if args.command == "have":
             return have(con, args.person, args.item, args.on, catalog)
 
+        if args.command == "plan" and args.max_stops < 1:
+            raise ValueError("--max-stops needs to be 1 or more.")
+        person = config.people[args.person]
         person_id = person_with_receipts(con, args.person)
         public = open_public(data_dir)
-        next_shop = next_shop_day(args.on, config.people[args.person].shop_day)
+        next_shop = next_shop_day(args.on, person.shop_day)
         needs, left_out = weekly_needs(con, public, person_id, next_shop, catalog)
-        print_needs(args.person, needs, next_shop, catalog)
+        if args.command == "needs" or not needs:
+            print_needs(args.person, needs, next_shop, catalog)
+        else:
+            # One stop more than the cap, so the plan can say what that stop would save.
+            stores = list(config.stores)
+            week = plan_for(
+                con, public, person, needs, stores, args.on, args.max_stops + 1, catalog
+            )
+            print_plan(args.person, week, needs, next_shop, args.on, catalog)
         if left_out:
             print(f"Items left out (too little purchase history to predict): {left_out}.")
         return 0 if needs else 1
