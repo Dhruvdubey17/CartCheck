@@ -3,10 +3,57 @@
 Takes HTTP requests that carry a person's name and key, gives back JSON. Data stays on this Mac.
 """
 
-from cartcheck.cli import Config
+import hmac
+import json
+import mimetypes
+import re
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from cartcheck.catalog import CatalogItem, load_catalog
+from cartcheck.cli import MIN_RECEIPTS, Config, load_config, open_public, saved_receipts
+from cartcheck.db import connect
 
 MIN_KEY_LENGTH = 16
 MAKE_A_KEY = """python -c "import secrets; print(secrets.token_urlsafe(16))\""""
+STATIC = Path(__file__).parent / "static"
+# A plain file name, so no request can reach outside the static folder.
+STATIC_NAME = re.compile(r"[a-z0-9_-]+\.[a-z]+")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+FORBIDDEN = {"error": "unknown person or key"}
+SERVER_FAILED = {"error": "Something went wrong on the server. The details are in its terminal."}
+
+# Each endpoint's method and the query parameters it takes besides person.
+API = {
+    "/api/receipts": ("POST", set()),
+    "/api/status": ("GET", set()),
+    "/api/needs": ("GET", {"on"}),
+    "/api/have": ("POST", {"item", "on"}),
+    "/api/plan": ("GET", {"on", "max_stops"}),
+}
+
+
+@dataclass(frozen=True)
+class App:
+    data_dir: Path
+    config: Config
+    catalog: dict[str, CatalogItem]
+    read_text: Callable[[Path], str]
+    ask_model: Callable[[str, dict], str]
+
+
+@dataclass(frozen=True)
+class Query:
+    person: str
+    on: date
+    item: str  # "" when not given
+    max_stops: int
 
 
 def check_keys(config: Config) -> None:
@@ -25,3 +72,151 @@ def check_keys(config: Config) -> None:
                 f"In the config, {owners[key]} and {name} have the same key. Give each their own."
             )
         owners[key] = name
+
+
+def key_matches(keys: dict[str, str], person: str, authorization: str) -> bool:
+    """Whether the Authorization header holds this person's key, as "Bearer <key>"."""
+    expected = keys.get(person)
+    scheme, _, given = authorization.partition(" ")
+    if expected is None or scheme != "Bearer":
+        return False
+    # Constant time, so the time taken says nothing about how much of a guess was right.
+    return hmac.compare_digest(given.encode(), expected.encode())
+
+
+def read_query(params: dict[str, list[str]], allowed: set[str], stores: int) -> Query:
+    """The query's values, checked. Raises ValueError naming the first bad one."""
+    for name, values in params.items():
+        if name != "person" and name not in allowed:
+            raise ValueError(f"This endpoint doesn't take {name}.")
+        if len(values) > 1:
+            raise ValueError(f"{name} is given more than once.")
+    given = {name: values[0] for name, values in params.items()}
+
+    on = date.today()
+    if "on" in given:
+        try:
+            on = date.fromisoformat(given["on"]) if DATE.fullmatch(given["on"]) else None
+        except ValueError:
+            on = None
+        if on is None:
+            raise ValueError("on needs a real date like 2026-12-11.")
+
+    max_stops = 2  # the CLI's default
+    if "max_stops" in given:
+        text = given["max_stops"]
+        if not re.fullmatch(r"[0-9]{1,2}", text) or not 1 <= int(text) <= stores:
+            raise ValueError(f"max_stops needs to be a whole number from 1 to {stores}.")
+        max_stops = int(text)
+    return Query(given["person"], on, given.get("item", ""), max_stops)
+
+
+def get_status(app: App, query: Query) -> tuple[int, dict]:
+    with connect(app.data_dir / "cartcheck.duckdb") as con:
+        _, saved = saved_receipts(con, query.person)
+    return 200, {
+        "person": query.person,
+        "receipts": saved,
+        "receipts_needed": max(0, MIN_RECEIPTS - saved),
+    }
+
+
+def static_file(path: str) -> Path | None:
+    """The file a page path names: / is index.html, /static/<name> is that file. Else None."""
+    if path == "/":
+        return STATIC / "index.html"
+    name = path.removeprefix("/static/")
+    if name == path or not STATIC_NAME.fullmatch(name) or not (STATIC / name).is_file():
+        return None
+    return STATIC / name
+
+
+# http.server's way to answer requests is to subclass its handler. This is the only subclass.
+class Handler(BaseHTTPRequestHandler):
+    timeout = 60  # seconds one slow client may hold the server, which answers one at a time
+
+    def do_GET(self) -> None:  # noqa: N802 (the name http.server calls)
+        self.answer("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.answer("POST")
+
+    def answer(self, method: str) -> None:
+        url = urlsplit(self.path)
+        if not url.path.startswith("/api/"):
+            self.send_static(method, url.path)
+            return
+        if url.path not in API:
+            self.send_json(404, {"error": "There's no such endpoint."})
+            return
+        wanted, allowed = API[url.path]
+        if method != wanted:
+            self.send_json(405, {"error": f"{url.path} takes {wanted}."})
+            return
+
+        app = self.server.app
+        params = parse_qs(url.query, keep_blank_values=True)
+        person = params.get("person", [""])[0]
+        if not key_matches(app.config.keys, person, self.headers.get("Authorization", "")):
+            self.send_json(403, FORBIDDEN)
+            return
+        try:
+            query = read_query(params, allowed, len(app.config.stores))
+        except ValueError as error:
+            self.send_json(400, {"error": str(error)})
+            return
+
+        try:
+            match url.path:
+                case "/api/status":
+                    status, body = get_status(app, query)
+        except Exception:
+            traceback.print_exc()  # to the terminal running serve, never to the client
+            status, body = 500, SERVER_FAILED
+        self.send_json(status, body)
+
+    def send_static(self, method: str, path: str) -> None:
+        file = static_file(path)
+        if file is None:
+            self.send_json(404, {"error": "There's no such page."})
+            return
+        if method != "GET":
+            self.send_json(405, {"error": "Pages take GET."})
+            return
+        data = file.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(file.name)[0])
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, status: int, body: dict) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")  # one person's list stays off shared caches
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        """http.server's own errors (a bad request line, an unknown method) as JSON too."""
+        self.send_json(code, {"error": message or HTTPStatus(code).phrase})
+
+
+def make_server(
+    host: str,
+    port: int,
+    data_dir: Path,
+    read_text: Callable[[Path], str],
+    ask_model: Callable[[str, dict], str],
+) -> HTTPServer:
+    """A server for the config's people. Raises ValueError if the config or data isn't ready."""
+    config = load_config(data_dir / "config.toml")
+    check_keys(config)
+    # Fail now, with the CLI's sentence, rather than on every request.
+    open_public(data_dir).close()
+    # One request at a time on purpose: this Mac runs one model call at a time.
+    server = HTTPServer((host, port), Handler)
+    server.app = App(data_dir, config, load_catalog(), read_text, ask_model)
+    return server
