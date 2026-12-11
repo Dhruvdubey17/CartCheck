@@ -50,6 +50,7 @@ KINDS = {
 class Config:
     people: dict[str, Person]
     stores: dict[Store, str]  # each store and the address text printed on its receipts
+    keys: dict[str, str]  # person -> the key for their web link, for the people who have one
 
 
 def field(entry: dict, key: str, kind: type, where: str) -> str | int | list | date:
@@ -111,7 +112,7 @@ def load_config(path: Path) -> Config:
     if not stores:
         raise ValueError("The config needs at least one [[stores]] entry.")
 
-    people = {}
+    people, keys = {}, {}
     for n, entry in enumerate(tables(raw, "people"), start=1):
         where = f"person {n}"
         name = field(entry, "name", str, where)
@@ -133,7 +134,10 @@ def load_config(path: Path) -> Config:
             subscriptions=tuple(subscriptions[sub] for sub in names),
             cents_per_hour=field(entry, "cents_per_hour", int, where),
         )
-    return Config(people=people, stores=stores)
+        # Only cartcheck serve needs a key, so the other commands run without one.
+        if "key" in entry:
+            keys[name] = field(entry, "key", str, where)
+    return Config(people=people, stores=stores, keys=keys)
 
 
 NO_STORE_NOTE = "No store in the config has this receipt's address, so it was saved as read."
