@@ -1,9 +1,16 @@
+import json
 import math
 from datetime import date, timedelta
 
 import pytest
 
-from cartcheck.backtest import HALFWAY, backtest_cycles, backtest_plan, backtest_prices
+from cartcheck.backtest import (
+    HALFWAY,
+    backtest_cycles,
+    backtest_plan,
+    backtest_prices,
+    backtest_reading,
+)
 from cartcheck.catalog import load_catalog
 from cartcheck.cycles import population_prior, predict_run_out
 from cartcheck.db import connect
@@ -183,4 +190,105 @@ def test_the_pipeline_check_plans_each_household_with_ten_baskets_at_the_busiest
         "items_planned": 4,
         "solver_failures": 0,
         "difference_from_single_store_percent": {"mean": -9.091, "median": -9.091},
+    }
+
+
+def truth_line(name: str, quantity: int, price_cents: int, product: str) -> dict:
+    return {
+        "printed_name": name,
+        "quantity": quantity,
+        "size": "",
+        "price_cents": price_cents,
+        "on_sale": False,
+        "product": product,
+    }
+
+
+def model_answer(lines: list[tuple[str, int, int]], total_cents: int) -> str:
+    return json.dumps(
+        {
+            "chain": "Market Basket",
+            "branch": "400 Somerville Ave",
+            "bought_on": "2026-08-24",
+            "lines": [
+                {"name": name, "quantity": quantity, "price_cents": cents}
+                for name, quantity, cents in lines
+            ],
+            "total_cents": total_cents,
+        }
+    )
+
+
+def test_reading_is_scored_line_by_line_on_every_receipt_read_and_staples_on_the_saved_ones(
+    tmp_path,
+):
+    truth = [
+        {
+            "file": "a.png",
+            "card_last4": "4417",
+            "lines": [
+                truth_line("EGGS LG 12CT", 1, 299, "large eggs, 12 count"),
+                truth_line("WHOLE MILK GAL", 1, 369, "whole milk, 1 gallon"),
+                truth_line("WHT BREAD", 2, 500, "whole wheat bread"),
+            ],
+        },
+        {
+            "file": "b.png",
+            "card_last4": "1234",
+            "lines": [
+                truth_line("BANANAS", 1, 113, "bananas, by the pound"),
+                truth_line("LEMONS", 1, 99, "lemons, each"),
+            ],
+        },
+        {"file": "c.png", "card_last4": "5555", "lines": [truth_line("TOFU", 1, 249, "tofu")]},
+    ]
+    product_ids = {
+        "large eggs, 12 count": "eggs",
+        "whole milk, 1 gallon": "milk",
+        "whole wheat bread": "wheat_bread",
+        "bananas, by the pound": "bananas",
+        "lemons, each": "lemons",
+        "tofu": "tofu",
+    }
+    (tmp_path / "truth.json").write_text(json.dumps(truth))
+    (tmp_path / "product_ids.json").write_text(json.dumps(product_ids))
+    answers = {
+        # Adds up, so it is saved. The card's last digits slipped in as an item.
+        "a": model_answer(
+            [
+                ("EGGS LG 12CT", 1, 299),
+                ("WHOLE MILK", 1, 369),
+                ("WHT BREAD", 2, 500),
+                ("REF 4417", 1, 0),
+            ],
+            1168,
+        ),
+        # Lemons read wrong, so the total fails, but the bananas still count.
+        "b": model_answer([("BANANAS", 1, 113), ("LEMONS", 1, 89)], 212),
+        "c": "not json",
+    }
+    staples = {"EGGS LG 12CT": "eggs", "WHOLE MILK": "other", "WHT BREAD": "wheat_bread"}
+
+    def ask_model(prompt: str, schema: dict) -> str:
+        if "item_id" in schema["properties"]:
+            name = prompt.rsplit("\n", 1)[1]
+            return json.dumps({"item_id": staples.get(name, "other")})
+        return answers[prompt.rsplit("Receipt:\n", 1)[1]]
+
+    result = backtest_reading(tmp_path, load_catalog(), lambda image: image.stem, ask_model)
+
+    assert result == {
+        "label": "synthetic receipts made without knowledge of the parser, not real receipts",
+        "receipts": 3,
+        "receipts_read": 2,
+        "receipts_saved": 1,
+        "truth_lines": 5,
+        "read_lines": 6,
+        "correct_lines": 4,
+        "total_checks_share": 0.333,
+        "line_precision": 0.667,
+        "line_recall": 0.8,
+        "saved_lines_scored_for_staple": 3,
+        "right_staple_share": 0.667,
+        "redaction_violations": 1,
     }

@@ -1,12 +1,14 @@
-"""Backtests the models on the public data in data/public.duckdb and writes results/*.json.
+"""Backtests the models on the public data, measures reading on labeled receipt images, and
+writes results/*.json.
 
-Run it with `cartcheck backtest`.
+Run it with `cartcheck backtest`, or `cartcheck backtest reading` for the receipt images.
 """
 
 import json
 import math
 import subprocess
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 from statistics import mean, median
@@ -21,6 +23,8 @@ from cartcheck.cycles import (
     predict_run_out,
     purchase_days,
 )
+from cartcheck.db import connect
+from cartcheck.match import match_items
 from cartcheck.needs import needs_this_week, next_shop_day
 from cartcheck.plan import Store, cheapest_plan
 from cartcheck.prices import (
@@ -35,6 +39,8 @@ from cartcheck.prices import (
     prices_at,
     sightings_through,
 )
+from cartcheck.read import MASKED_NUMBER, ask_for_receipt
+from cartcheck.receipt import check_total
 
 MIN_PURCHASE_DAYS = 4  # two gaps to learn from and one to hold out
 HALFWAY = date(2017, 7, 1)  # prices fit q and r before this day and are scored from it on
@@ -236,6 +242,87 @@ def backtest_plan(
     }
 
 
+def share(part: int, whole: int) -> float | None:
+    return round(part / whole, 3) if whole else None
+
+
+def backtest_reading(
+    receipts_dir: Path,
+    catalog: dict[str, CatalogItem],
+    read_text: Callable[[Path], str],
+    ask_model: Callable[[str, dict], str],
+) -> dict:
+    """Reads every image listed in receipts_dir/truth.json and scores what was read against it.
+
+    A read line is correct when an unclaimed truth line on its receipt has the same price and
+    quantity. Names aren't compared, because OCR spells them differently from the print.
+    """
+    truth = json.loads((receipts_dir / "truth.json").read_text())
+    product_ids = json.loads((receipts_dir / "product_ids.json").read_text())
+    cache = connect(":memory:")  # an empty name cache, as on a first cartcheck add
+
+    read = saved = truth_lines = read_lines = correct = 0
+    scored_for_staple = right_staple = violations = 0
+    for entry in truth:
+        try:
+            receipt = ask_for_receipt(read_text(receipts_dir / entry["file"]), ask_model)
+        except ValueError:
+            continue
+        read += 1
+        truth_lines += len(entry["lines"])
+        read_lines += len(receipt.lines)
+        unclaimed = list(entry["lines"])
+        twins = []  # the truth line each read line matched, or None
+        for line in receipt.lines:
+            key = (line.price_cents, line.quantity)
+            twin = next((t for t in unclaimed if (t["price_cents"], t["quantity"]) == key), None)
+            if twin is not None:
+                unclaimed.remove(twin)
+                correct += 1
+            twins.append(twin)
+
+        if not check_total(receipt):
+            continue
+        saved += 1
+        names = [line.name for line in receipt.lines]
+        item_ids = match_items(names, receipt.chain, catalog, ask_model, cache)
+        for name, twin, item_id in zip(names, twins, item_ids, strict=True):
+            violations += bool(
+                entry["card_last4"] in name
+                or sum(char.isdigit() for char in name) >= 8
+                or MASKED_NUMBER.search(name)
+            )
+            if twin is not None:
+                scored_for_staple += 1
+                right_staple += item_id == product_ids[twin["product"]]
+
+    return {
+        "label": "synthetic receipts made without knowledge of the parser, not real receipts",
+        "receipts": len(truth),
+        "receipts_read": read,
+        "receipts_saved": saved,
+        "truth_lines": truth_lines,
+        "read_lines": read_lines,
+        "correct_lines": correct,
+        "total_checks_share": share(saved, len(truth)),
+        "line_precision": share(correct, read_lines),
+        "line_recall": share(correct, truth_lines),
+        "saved_lines_scored_for_staple": scored_for_staple,
+        "right_staple_share": share(right_staple, scored_for_staple),
+        "redaction_violations": violations,
+    }
+
+
+def write_result(results_dir: Path, name: str, numbers: dict) -> None:
+    """Writes results_dir/<name>.json with the commit and the date."""
+    commit = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    stamp = {"commit": commit, "date": date.today().isoformat()}
+    results_dir.mkdir(exist_ok=True)
+    (results_dir / f"{name}.json").write_text(json.dumps(numbers | stamp, indent=2) + "\n")
+
+
 def write_results(
     con: duckdb.DuckDBPyConnection,
     results_dir: Path,
@@ -243,17 +330,11 @@ def write_results(
     cents_per_hour: int,
     shop_day: str,
 ) -> None:
-    """Runs every backtest and writes cycles.json, prices.json and plan.json, each with the commit
-    and the date."""
-    commit = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
-    stamp = {"commit": commit, "date": date.today().isoformat()}
+    """Runs the public backtests and writes cycles.json, prices.json and plan.json."""
     results = {
         "cycles": backtest_cycles(con),
         "prices": backtest_prices(con),
         "plan": backtest_plan(con, load_catalog(), minutes_per_stop, cents_per_hour, shop_day),
     }
-    results_dir.mkdir(exist_ok=True)
     for name, numbers in results.items():
-        (results_dir / f"{name}.json").write_text(json.dumps(numbers | stamp, indent=2) + "\n")
+        write_result(results_dir, name, numbers)
