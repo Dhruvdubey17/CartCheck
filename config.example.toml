@@ -6,6 +6,10 @@ name = "alex"
 shop_day = "sunday"
 subscriptions = []
 cents_per_hour = 1500  # what an hour of this person's time is worth
+# key: the secret in this person's link to the web page (cartcheck serve). At least 16
+# characters, different for each person. Make one with:
+#   python -c "import secrets; print(secrets.token_urlsafe(16))"
+key = "change-me-before-serving"
 
 # The branches nearest Northeastern, from each chain's store locator, checked 2026-12-05.
 # address: text that appears on this branch's receipts.
