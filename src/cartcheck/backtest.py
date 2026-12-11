@@ -406,7 +406,8 @@ def backtest_reading(
         item_ids = match_items(names, receipt.chain, catalog, ask_model, cache)
         for name, twin, item_id in zip(names, twins, item_ids, strict=True):
             violations += bool(
-                entry["card_last4"] in name
+                # A cash receipt has no card digits, only the other two checks.
+                (entry["card_last4"] is not None and entry["card_last4"] in name)
                 or sum(char.isdigit() for char in name) >= 8
                 or MASKED_NUMBER.search(name)
             )

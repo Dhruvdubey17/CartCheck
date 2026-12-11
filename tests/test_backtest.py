@@ -296,6 +296,22 @@ def test_reading_is_scored_line_by_line_on_every_receipt_read_and_staples_on_the
     }
 
 
+def test_a_saved_receipt_paid_in_cash_has_no_card_digits_to_look_for(tmp_path):
+    truth = [{"file": "a.png", "card_last4": None, "lines": [truth_line("TOFU", 1, 249, "tofu")]}]
+    (tmp_path / "truth.json").write_text(json.dumps(truth))
+    (tmp_path / "product_ids.json").write_text(json.dumps({"tofu": "tofu"}))
+
+    def ask_model(prompt: str, schema: dict) -> str:
+        if "item_id" in schema["properties"]:
+            return json.dumps({"item_id": "tofu"})
+        return model_answer([("TOFU", 1, 249)], 249)
+
+    result = backtest_reading(tmp_path, load_catalog(), lambda image: image.stem, ask_model)
+
+    assert result["receipts_saved"] == 1
+    assert result["redaction_violations"] == 0
+
+
 def friend_trips(con, name: str, trips: list[tuple[int, str]], thighs: bool = False) -> None:
     """A friend's receipts, each with eggs and milk, and boneless thighs with no size if asked.
 
