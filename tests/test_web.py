@@ -1,6 +1,10 @@
 import http.client
 import json
 import re
+import select
+import signal
+import subprocess
+import sys
 import threading
 from contextlib import contextmanager
 from http.server import HTTPServer
@@ -437,3 +441,19 @@ def test_serve_refuses_to_start_without_keys_and_says_how_to_make_one(tmp_path, 
         "In the config, alex needs a key of at least 16 characters that isn't the example's. "
         f"Make one with: {MAKE_A_KEY}\n"
     )
+
+
+def test_serve_prints_its_links_at_once_even_when_its_output_is_not_a_terminal(tmp_path):
+    data_dir = data_dir_with(tmp_path, with_keys(GOLDEN_CONFIG, KEYS))
+    build_public_database(data_dir / "public.duckdb")
+    argv = ["--data-dir", str(data_dir), "serve", "--host", "127.0.0.1", "--port", "0"]
+    code = f"from cartcheck.cli import main; main({argv!r})"
+    server = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    try:
+        ready, _, _ = select.select([server.stdout], [], [], 20)
+        assert ready, "serve printed nothing in 20 seconds"
+        assert server.stdout.readline().startswith("CartCheck is serving")
+    finally:
+        server.send_signal(signal.SIGINT)
+        server.wait(timeout=10)
+        server.stdout.close()

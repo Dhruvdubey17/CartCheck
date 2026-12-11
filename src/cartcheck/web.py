@@ -458,7 +458,8 @@ def serve(
     for name in server.app.config.people:
         key = server.app.config.keys[name]
         print(f"  {name}  {base}/#person={quote(name, safe='')}&key={quote(key, safe='')}")
-    print(f"To make a new key for the config: {MAKE_A_KEY}")
+    # Flushed, so the links show at once even when the output goes to a file.
+    print(f"To make a new key for the config: {MAKE_A_KEY}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
