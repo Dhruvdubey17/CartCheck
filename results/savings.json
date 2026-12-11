@@ -1,0 +1,18 @@
+{
+  "label": "synthetic receipts, not real baskets",
+  "people": 0,
+  "people_under_10_receipts": 4,
+  "stores": 5,
+  "baskets": 0,
+  "baskets_with_a_plan": 0,
+  "baskets_with_nothing_due": 0,
+  "baskets_with_an_unpriced_item": 0,
+  "solver_failures": 0,
+  "items_planned": 0,
+  "percent_cheaper_than_single_store": {
+    "mean": null,
+    "median": null
+  },
+  "commit": "d0b1bb3",
+  "date": "2026-12-11"
+}
