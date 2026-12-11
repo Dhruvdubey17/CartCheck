@@ -460,6 +460,27 @@ def test_backtest_reading_reads_the_receipts_folder_with_the_real_reader_and_mod
     assert capsys.readouterr().out == "Wrote results/reading.json.\n"
 
 
+def test_backtest_savings_plans_from_the_saved_receipts_with_the_config_s_people_and_stores(
+    tmp_path, monkeypatch, capsys
+):
+    calls = []
+    monkeypatch.setattr(
+        backtest, "backtest_savings", lambda *args: calls.append(args) or {"baskets": 1}
+    )
+    monkeypatch.setattr(backtest, "write_result", lambda *args: calls.append(args))
+    data_dir = data_dir_with(tmp_path, EXAMPLE_CONFIG)
+    connect(data_dir / "public.duckdb").close()
+
+    assert main(["--data-dir", str(data_dir), "backtest", "savings"]) == 0
+
+    [(_, _, catalog, people, stores), written] = calls
+    assert "eggs" in catalog
+    assert [person.name for person in people] == ["alex"]
+    assert [store.chain for store in stores][:2] == ["Market Basket", "Trader Joe's"]
+    assert written == (Path("results"), "savings", {"baskets": 1})
+    assert capsys.readouterr().out == "Wrote results/savings.json.\n"
+
+
 def test_a_plan_for_an_earlier_day_uses_only_prices_seen_by_then(golden_data_dir, capsys):
     # Bananas at Trader Joe's: jo's receipt on 2026-11-21 is the last one by the 26th. alex's
     # on 2026-11-28 comes later and must not count.

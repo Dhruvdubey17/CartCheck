@@ -393,9 +393,10 @@ def main(
     backtest_command.add_argument(
         "which",
         nargs="?",
-        choices=["public", "reading"],
+        choices=["public", "reading", "savings"],
         default="public",
-        help="public: the models on the public data; reading: the labeled images in receipts/",
+        help="public: the models on the public data; reading: the labeled images in receipts/; "
+        "savings: plans on the saved receipts",
     )
     args = parser.parse_args(argv)
 
@@ -412,6 +413,18 @@ def main(
             )
             backtest.write_result(RESULTS, "reading", reading)
             print("Wrote results/reading.json.")
+            return 0
+        if args.command == "backtest" and args.which == "savings":
+            config = load_config(data_dir / "config.toml")
+            savings = backtest.backtest_savings(
+                connect(data_dir / "cartcheck.duckdb"),
+                open_public(data_dir),
+                load_catalog(),
+                list(config.people.values()),
+                list(config.stores),
+            )
+            backtest.write_result(RESULTS, "savings", savings)
+            print("Wrote results/savings.json.")
             return 0
         if args.command == "backtest":
             example = load_config(EXAMPLE_CONFIG)
