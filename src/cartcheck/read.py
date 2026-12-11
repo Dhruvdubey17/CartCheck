@@ -53,7 +53,8 @@ def ask_local_model(prompt: str, schema: dict) -> str:
     return response.message.content
 
 
-def parse_receipt(text: str, ask_model: Callable[[str, dict], str]) -> Receipt:
+def ask_for_receipt(text: str, ask_model: Callable[[str, dict], str]) -> Receipt:
+    """The receipt as the model read it, card lines dropped, total not yet checked."""
     answer = ask_model(PROMPT.format(text=text), Receipt.model_json_schema())
     try:
         receipt = Receipt.model_validate_json(answer)
@@ -66,8 +67,11 @@ def parse_receipt(text: str, ask_model: Callable[[str, dict], str]) -> Receipt:
         for line in receipt.lines
         if sum(char.isdigit() for char in line.name) < 8 and not MASKED_NUMBER.search(line.name)
     ]
-    receipt = receipt.model_copy(update={"lines": kept})
+    return receipt.model_copy(update={"lines": kept})
 
+
+def parse_receipt(text: str, ask_model: Callable[[str, dict], str]) -> Receipt:
+    receipt = ask_for_receipt(text, ask_model)
     if not check_total(receipt):
         counted = sum(line.price_cents for line in receipt.lines) + receipt.tax_cents
         listed = "\n".join(f"  {line.name}  {dollars(line.price_cents)}" for line in receipt.lines)

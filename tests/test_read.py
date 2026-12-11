@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cartcheck.read import ask_local_model, parse_receipt, read_text
+from cartcheck.read import ask_for_receipt, ask_local_model, parse_receipt, read_text
 from cartcheck.receipt import check_total
 
 RECEIPTS = Path(__file__).parent / "fixtures" / "receipts"
@@ -71,6 +71,15 @@ def test_a_total_that_does_not_match_is_rejected_with_the_lines_and_the_gap():
     assert "$15.17" in str(error.value)
     assert "$16.17" in str(error.value)
     assert "GV EGGS LG 12CT" in str(error.value)
+
+
+def test_the_read_lines_come_back_before_the_total_is_checked():
+    answer = fixture_answer("market_basket")
+    answer["total_cents"] = 1617
+    answer["lines"].append({"name": "VISA ************4821", "price_cents": 0})
+    receipt = ask_for_receipt("", fake_model(json.dumps(answer)))
+    assert not check_total(receipt)
+    assert len(receipt.lines) == 5
 
 
 @pytest.mark.real_ocr
