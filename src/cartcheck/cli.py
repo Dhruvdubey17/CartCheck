@@ -21,7 +21,7 @@ from cartcheck.cycles import days_per_pack, fit_priors, purchase_days
 from cartcheck.db import connect, find_or_add_person, save_receipt
 from cartcheck.match import match_items
 from cartcheck.needs import WEEKDAYS, Need, needs_this_week, next_shop_day
-from cartcheck.plan import Line, Person, Store, Subscription, WeekPlan, plan_week
+from cartcheck.plan import Line, Person, Plan, Store, Subscription, WeekPlan, plan_week
 from cartcheck.prices import (
     fit_noises,
     load_bls_cents,
@@ -30,7 +30,7 @@ from cartcheck.prices import (
     sightings_through,
 )
 from cartcheck.read import parse_receipt
-from cartcheck.receipt import dollars
+from cartcheck.receipt import Receipt, dollars
 
 MIN_RECEIPTS = 10
 # The backtests run from the repo root, with the example config's stops and person.
@@ -136,6 +136,32 @@ def load_config(path: Path) -> Config:
     return Config(people=people, stores=stores)
 
 
+NO_STORE_NOTE = "No store in the config has this receipt's address, so it was saved as read."
+
+
+def read_and_save(
+    con: duckdb.DuckDBPyConnection,
+    person: str,
+    image: Path,
+    stores: dict[Store, str],
+    read_text: Callable[[Path], str],
+    ask_model: Callable[[str, dict], str],
+) -> tuple[Receipt, list[str], bool]:
+    """Reads one receipt and saves it if it adds up. Raises ValueError, saying why, if it doesn't.
+
+    Gives back the receipt as saved, each line's catalog id, and whether a config store matched.
+    """
+    receipt = parse_receipt(read_text(image), ask_model)
+    # The model reads the branch as the address printed on the receipt.
+    known = [s for s, address in stores.items() if address.lower() in receipt.branch.lower()]
+    if known:
+        receipt = receipt.model_copy(update={"chain": known[0].chain, "branch": known[0].branch})
+    names = [line.name for line in receipt.lines]
+    item_ids = match_items(names, receipt.chain, load_catalog(), ask_model, con)
+    save_receipt(con, person, receipt, item_ids)
+    return receipt, item_ids, bool(known)
+
+
 def add(
     con: duckdb.DuckDBPyConnection,
     person: str,
@@ -145,7 +171,6 @@ def add(
     ask_model: Callable[[str, dict], str],
 ) -> int:
     """Reads each receipt, saves the ones that add up, and prints what was read."""
-    catalog = load_catalog()
     failed = False
     for image in images:
         if not image.is_file():
@@ -153,29 +178,21 @@ def add(
             failed = True
             continue
         try:
-            receipt = parse_receipt(read_text(image), ask_model)
+            receipt, item_ids, known = read_and_save(
+                con, person, image, stores, read_text, ask_model
+            )
         except ValueError as error:
             print(f"{image}: not saved, {error}")
             failed = True
             continue
-
-        # The model reads the branch as the address printed on the receipt.
-        known = [s for s, address in stores.items() if address.lower() in receipt.branch.lower()]
-        if known:
-            receipt = receipt.model_copy(
-                update={"chain": known[0].chain, "branch": known[0].branch}
-            )
-        names = [line.name for line in receipt.lines]
-        item_ids = match_items(names, receipt.chain, catalog, ask_model, con)
-        save_receipt(con, person, receipt, item_ids)
 
         print(
             f"{image}: {receipt.chain} ({receipt.branch}), {receipt.bought_on}, "
             f"{dollars(receipt.total_cents)}, saved"
         )
         if not known:
-            print("  No store in the config has this receipt's address, so it was saved as read.")
-        width = max(len(name) for name in names)
+            print(f"  {NO_STORE_NOTE}")
+        width = max(len(line.name) for line in receipt.lines)
         for line, item_id in zip(receipt.lines, item_ids, strict=True):
             print(f"  {line.name:<{width}}  {dollars(line.price_cents):>7}  {item_id}")
     return 2 if failed else 0
@@ -187,7 +204,7 @@ def have(
     item_id: str,
     on: date,
     catalog: dict[str, CatalogItem],
-) -> int:
+) -> None:
     """Saves that the person still had some of the item on that day."""
     if item_id not in catalog:
         closest = difflib.get_close_matches(item_id, catalog, n=3)
@@ -197,24 +214,31 @@ def have(
         "INSERT INTO still_have VALUES ($person_id, $item_id, $on)",
         {"person_id": find_or_add_person(con, person), "item_id": item_id, "on": on},
     )
-    print(f"Noted: {person} still had some {catalog[item_id].name} on {on}.")
-    return 0
 
 
-def person_with_receipts(con: duckdb.DuckDBPyConnection, name: str) -> int:
-    """The person's id, once they have saved enough receipts to predict from."""
+def saved_receipts(con: duckdb.DuckDBPyConnection, name: str) -> tuple[int | None, int]:
+    """The person's id (None before their first receipt) and how many receipts they have saved."""
     row = con.execute(
         """SELECT p.id, count(r.id) FROM people p LEFT JOIN receipts r ON r.person_id = p.id
            WHERE p.name = $name GROUP BY p.id""",
         {"name": name},
     ).fetchone()
-    saved = row[1] if row else 0
+    return (row[0], row[1]) if row else (None, 0)
+
+
+def too_few_receipts(name: str, saved: int) -> str:
+    return (
+        f"CartCheck needs {MIN_RECEIPTS} receipts from {name} before it can predict anything, "
+        f"and has {saved}. Add {MIN_RECEIPTS - saved} more with cartcheck add."
+    )
+
+
+def person_with_receipts(con: duckdb.DuckDBPyConnection, name: str) -> int:
+    """The person's id, once they have saved enough receipts to predict from."""
+    person_id, saved = saved_receipts(con, name)
     if saved < MIN_RECEIPTS:
-        raise ValueError(
-            f"CartCheck needs {MIN_RECEIPTS} receipts from {name} before it can predict anything, "
-            f"and has {saved}. Add {MIN_RECEIPTS - saved} more with cartcheck add."
-        )
-    return row[0]
+        raise ValueError(too_few_receipts(name, saved))
+    return person_id
 
 
 def open_public(data_dir: Path) -> duckdb.DuckDBPyConnection:
@@ -311,15 +335,8 @@ def price_source(line: Line, today: date) -> str:
     return f"seen {ago} {line.source.removeprefix('seen ')}"
 
 
-def print_plan(
-    name: str,
-    week: WeekPlan,
-    needs: list[Need],
-    next_shop: date,
-    today: date,
-    catalog: dict[str, CatalogItem],
-) -> None:
-    """Prints the plan at the cap and what one more stop would save.
+def plan_at_cap(name: str, week: WeekPlan) -> tuple[Plan, int]:
+    """The plan at the stop cap, and how much one more stop would save (0 or less: nothing).
 
     week was solved for up to one stop more than the cap.
     """
@@ -330,7 +347,20 @@ def print_plan(
             f"With at most {max_stops} stops, no plan covers {name}'s whole list. "
             f"Try --max-stops {max_stops + 1}."
         )
-    saving = plan.total_cents - one_more.total_cents if one_more else 0
+    return plan, plan.total_cents - one_more.total_cents if one_more else 0
+
+
+def print_plan(
+    name: str,
+    week: WeekPlan,
+    needs: list[Need],
+    next_shop: date,
+    today: date,
+    catalog: dict[str, CatalogItem],
+) -> None:
+    """Prints the plan at the cap and what one more stop would save."""
+    plan, saving = plan_at_cap(name, week)
+    max_stops = len(week.by_stops) - 1
     if saving > 0:
         hint = f"{max_stops + 1} stops would save {dollars(saving)} more; capped at {max_stops}"
     else:
@@ -450,7 +480,9 @@ def main(
             return add(con, args.person, args.images, config.stores, read_text, ask_model)
         catalog = load_catalog()
         if args.command == "have":
-            return have(con, args.person, args.item, args.on, catalog)
+            have(con, args.person, args.item, args.on, catalog)
+            print(f"Noted: {args.person} still had some {catalog[args.item].name} on {args.on}.")
+            return 0
 
         if args.command == "plan" and args.max_stops < 1:
             raise ValueError("--max-stops needs to be 1 or more.")
