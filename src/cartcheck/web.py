@@ -23,12 +23,15 @@ from cartcheck.cli import (
     have,
     load_config,
     open_public,
+    plan_at_cap,
+    plan_for,
     saved_receipts,
     too_few_receipts,
     weekly_needs,
 )
 from cartcheck.db import connect
 from cartcheck.needs import next_shop_day
+from cartcheck.plan import Line
 
 MIN_KEY_LENGTH = 16
 MAKE_A_KEY = """python -c "import secrets; print(secrets.token_urlsafe(16))\""""
@@ -171,6 +174,82 @@ def post_have(app: App, query: Query) -> tuple[int, dict]:
     return 200, {"item_id": query.item, "checked_on": str(query.on)}
 
 
+def line_json(line: Line, on: date, catalog: dict[str, CatalogItem]) -> dict:
+    return {
+        "item_id": line.item_id,
+        "name": catalog[line.item_id].name,
+        "cents": line.cents,
+        "low_cents": line.low_cents,
+        "high_cents": line.high_cents,
+        "source": line.source,
+        "last_seen": str(line.last_seen) if line.last_seen else None,
+        "days_old": (on - line.last_seen).days if line.last_seen else None,
+    }
+
+
+def get_plan(app: App, query: Query) -> tuple[int, dict]:
+    """Where to buy the list for the next shop day ("on"), as cartcheck plan prints it."""
+    person = app.config.people[query.person]
+    with connect(app.data_dir / "cartcheck.duckdb") as con, open_public(app.data_dir) as public:
+        person_id, saved = saved_receipts(con, query.person)
+        if saved < MIN_RECEIPTS:
+            return too_few(query.person, saved)
+        next_shop = next_shop_day(query.on, person.shop_day)
+        needs, _ = weekly_needs(con, public, person_id, query.on, next_shop, app.catalog)
+        if not needs:
+            return 200, {
+                "on": str(next_shop),
+                "stops": [],
+                "total_cents": 0,
+                "low_cents": 0,
+                "high_cents": 0,
+                "time_cents": 0,
+                "max_stops": query.max_stops,
+                "one_more_stop_saves_cents": None,
+                "single_store": None,
+            }
+        try:
+            # One stop more than the cap, so the answer can say what that stop would save.
+            stores = list(app.config.stores)
+            week = plan_for(
+                con, public, person, needs, stores, query.on, query.max_stops + 1, app.catalog
+            )
+            plan, saving = plan_at_cap(query.person, week)
+        except ValueError as error:
+            return 422, {"error": str(error)}
+
+    stops = [
+        {
+            "chain": order.chain,
+            "branch": order.branch,
+            "delivered_by": order.delivered_by,
+            "subtotal_cents": sum(line.cents for line in order.lines),
+            "fee_cents": order.fee_cents,
+            "lines": [line_json(line, query.on, app.catalog) for line in order.lines],
+        }
+        for order in plan.orders
+    ]
+    single_store = None
+    if week.single_store is not None:
+        [order] = week.single_store.orders
+        single_store = {
+            "chain": order.chain,
+            "branch": order.branch,
+            "total_cents": week.single_store.total_cents,
+        }
+    return 200, {
+        "on": str(next_shop),
+        "stops": stops,
+        "total_cents": plan.total_cents,
+        "low_cents": plan.low_cents,
+        "high_cents": plan.high_cents,
+        "time_cents": plan.time_cents,
+        "max_stops": query.max_stops,
+        "one_more_stop_saves_cents": saving if saving > 0 else None,
+        "single_store": single_store,
+    }
+
+
 def static_file(path: str) -> Path | None:
     """The file a page path names: / is index.html, /static/<name> is that file. Else None."""
     if path == "/":
@@ -224,6 +303,8 @@ class Handler(BaseHTTPRequestHandler):
                     status, body = get_needs(app, query)
                 case "/api/have":
                     status, body = post_have(app, query)
+                case "/api/plan":
+                    status, body = get_plan(app, query)
         except Exception:
             traceback.print_exc()  # to the terminal running serve, never to the client
             status, body = 500, SERVER_FAILED

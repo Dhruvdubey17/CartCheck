@@ -1,6 +1,7 @@
 import http.client
 import json
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -59,19 +60,27 @@ def read_upload(image: Path) -> str:
     return (RECEIPTS / f"{image.read_bytes()[3:].decode()}.txt").read_text()
 
 
-@pytest.fixture
-def port(tmp_path: Path):
-    """A server on a free port over the golden data, run in a thread for the test."""
-    data_dir = data_dir_with(tmp_path, with_keys(GOLDEN_CONFIG, KEYS))
+@contextmanager
+def serving(tmp_path: Path, config: str, ask_model=None):
+    """A server on a free port over the golden data, run in a thread. Gives its port."""
+    data_dir = data_dir_with(tmp_path, with_keys(config, KEYS))
     build_public_database(data_dir / "public.duckdb")
     build_receipts(data_dir / "cartcheck.duckdb")
-    server = make_server("127.0.0.1", 0, data_dir, read_upload, fake_model())
+    server = make_server("127.0.0.1", 0, data_dir, read_upload, ask_model or fake_model())
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()
-    yield server.server_address[1]
-    server.shutdown()
-    thread.join()
-    server.server_close()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+@pytest.fixture
+def port(tmp_path: Path):
+    with serving(tmp_path, GOLDEN_CONFIG) as port:
+        yield port
 
 
 def call(
@@ -195,7 +204,7 @@ def test_needs_with_nothing_due_is_an_empty_list(port):
     )
 
 
-@pytest.mark.parametrize("endpoint", ["needs"])
+@pytest.mark.parametrize("endpoint", ["needs", "plan"])
 def test_needs_and_plan_under_10_receipts_are_409_with_the_cli_s_sentence(port, endpoint):
     sentence = (GOLDEN / "too_few_receipts.txt").read_text().strip()
     assert api(port, "GET", f"/api/{endpoint}?person=jo&on=2026-11-30", KEYS["jo"]) == (
@@ -235,3 +244,88 @@ def test_have_saves_that_the_person_still_has_some_and_pushes_the_run_out_later(
 def test_have_with_an_unknown_or_missing_item_is_400(port, query, error):
     path = f"/api/have?person=alex{query}"
     assert api(port, "POST", path, KEYS["alex"]) == (400, {"error": error})
+
+
+def test_plan_gives_each_stop_its_lines_with_where_each_price_came_from_and_its_age(port):
+    status, plan = api(port, "GET", "/api/plan?person=alex&on=2026-11-30", KEYS["alex"])
+    assert status == 200
+    # The same plan as the golden plan.txt, field by field.
+    lines = [line for stop in plan["stops"] for line in stop["lines"]]
+    assert [(stop["chain"], stop["branch"], stop["delivered_by"]) for stop in plan["stops"]] == [
+        ("Market Basket", "Somerville", ""),
+        ("Star Market", "Fenway", ""),
+    ]
+    assert [(stop["subtotal_cents"], stop["fee_cents"]) for stop in plan["stops"]] == [
+        (438, 0),
+        (329, 0),
+    ]
+    assert [
+        (line["item_id"], line["name"], line["cents"], line["source"], line["days_old"])
+        for line in lines
+    ] == [
+        ("bananas", "bananas", 138, "seen here", 16),
+        ("eggs", "eggs, large", 300, "seen here", 16),
+        ("milk", "milk", 329, "seen here", 9),
+    ]
+    assert [line["last_seen"] for line in lines] == ["2026-11-14", "2026-11-14", "2026-11-21"]
+    assert sum(line["low_cents"] for line in lines) == plan["low_cents"] == 736
+    assert sum(line["high_cents"] for line in lines) == plan["high_cents"] == 799
+    assert {key: value for key, value in plan.items() if key != "stops"} == {
+        "on": "2026-12-06",
+        "total_cents": 767,
+        "low_cents": 736,
+        "high_cents": 799,
+        "time_cents": 30,  # 20 and 10 minutes at 60 cents an hour
+        "max_stops": 2,
+        "one_more_stop_saves_cents": 20,
+        "single_store": {"chain": "Market Basket", "branch": "Somerville", "total_cents": 787},
+    }
+
+
+def test_plan_says_nothing_when_one_more_stop_would_not_save_anything(port):
+    path = "/api/plan?person=alex&on=2026-11-30&max_stops=3"
+    status, plan = api(port, "GET", path, KEYS["alex"])
+    assert (status, plan["max_stops"], plan["one_more_stop_saves_cents"]) == (200, 3, None)
+
+
+def test_plan_with_nothing_due_has_no_stops(port):
+    assert api(port, "GET", "/api/plan?person=sam&on=2026-09-27", KEYS["sam"]) == (
+        200,
+        {
+            "on": "2026-10-03",
+            "stops": [],
+            "total_cents": 0,
+            "low_cents": 0,
+            "high_cents": 0,
+            "time_cents": 0,
+            "max_stops": 2,
+            "one_more_stop_saves_cents": None,
+            "single_store": None,
+        },
+    )
+
+
+@pytest.mark.parametrize("max_stops", ["0", "4", "-1", "two", "1.5", ""])
+def test_max_stops_outside_1_to_the_number_of_stores_is_400(port, max_stops):
+    path = f"/api/plan?person=alex&on=2026-11-30&max_stops={max_stops}"
+    assert api(port, "GET", path, KEYS["alex"]) == (
+        400,
+        {"error": "max_stops needs to be a whole number from 1 to 3."},
+    )
+
+
+def test_plan_with_an_item_no_store_has_a_price_for_is_422_with_the_cli_s_sentence(tmp_path):
+    # A store with no sightings at all, alone in the config, can't price anything.
+    only_store = GOLDEN_CONFIG[: GOLDEN_CONFIG.index("[[stores]]")] + (
+        '[[stores]]\nchain = "Target"\nbranch = "Nowhere"\naddress = "1 Nowhere St"\n'
+        "minutes_per_stop = 5\n"
+    )
+    with serving(tmp_path, only_store) as port:
+        status, body = api(port, "GET", "/api/plan?person=alex&on=2026-11-30", KEYS["alex"])
+    assert (status, body) == (
+        422,
+        {
+            "error": "No store has a price yet for bananas, eggs, milk. "
+            "Add a receipt from a nearby store that has it."
+        },
+    )
