@@ -1,7 +1,9 @@
 import http.client
 import json
+import re
 import threading
 from contextlib import contextmanager
+from http.server import HTTPServer
 from pathlib import Path
 
 import pytest
@@ -16,8 +18,8 @@ from test_cli import (
     fake_model,
 )
 
-from cartcheck.cli import NO_STORE_NOTE, load_config
-from cartcheck.web import check_keys, make_server
+from cartcheck.cli import NO_STORE_NOTE, load_config, main
+from cartcheck.web import MAKE_A_KEY, check_keys, make_server
 
 KEYS = {"alex": "alex-key-0123456789", "sam": "sam-key-0123456789", "jo": "jo-key-0123456789"}
 
@@ -155,11 +157,12 @@ def test_an_unknown_endpoint_is_404_and_the_wrong_method_is_405_both_in_json(por
     assert api(port, "PUT", "/api/status?person=alex", KEYS["alex"])[0] == 501
 
 
-def test_the_page_is_served_at_the_root_and_under_static(port):
+def test_the_page_is_served_at_the_root_and_under_static_and_calls_every_endpoint(port):
     status, content_type, page = call(port, "GET", "/")
     assert (status, content_type) == (200, "text/html")
     assert call(port, "GET", "/static/index.html")[2] == page
-    assert b"/api/plan" in page
+    for endpoint in ["receipts", "status", "needs", "have", "plan"]:
+        assert f'"/api/{endpoint}"'.encode() in page
 
 
 @pytest.mark.parametrize(
@@ -406,4 +409,31 @@ def test_an_upload_whose_bytes_are_not_the_type_it_claims_is_400(port, content_t
     assert upload(port, body, content_type) == (
         400,
         {"error": f"The upload isn't a whole {content_type} image."},
+    )
+
+
+def test_serve_prints_each_person_s_link_and_how_to_make_a_key(tmp_path, monkeypatch, capsys):
+    data_dir = data_dir_with(tmp_path, with_keys(GOLDEN_CONFIG, KEYS))
+    build_public_database(data_dir / "public.duckdb")
+    monkeypatch.setattr(HTTPServer, "serve_forever", lambda server: None)
+
+    argv = ["--data-dir", str(data_dir), "serve", "--host", "127.0.0.1", "--port", "0"]
+    assert main(argv) == 0
+
+    out = capsys.readouterr().out
+    port = re.search(r"http://127\.0\.0\.1:(\d+) ", out).group(1)
+    assert int(port) > 0
+    for name, key in KEYS.items():
+        assert f"  {name}  http://127.0.0.1:{port}/#person={name}&key={key}\n" in out
+    assert MAKE_A_KEY in out
+    assert "one request at a time" in out
+
+
+def test_serve_refuses_to_start_without_keys_and_says_how_to_make_one(tmp_path, capsys):
+    data_dir = data_dir_with(tmp_path, GOLDEN_CONFIG)
+    build_public_database(data_dir / "public.duckdb")
+    assert main(["--data-dir", str(data_dir), "serve", "--port", "0"]) == 2
+    assert capsys.readouterr().err == (
+        "In the config, alex needs a key of at least 16 characters that isn't the example's. "
+        f"Make one with: {MAKE_A_KEY}\n"
     )

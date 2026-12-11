@@ -7,6 +7,69 @@
 </head>
 <body>
 <h1>CartCheck</h1>
-<p>Calls /api/receipts, /api/status, /api/needs, /api/have and /api/plan.</p>
+<p id="who"></p>
+
+<form id="status"><button>Status</button></form>
+
+<form id="receipts">
+  <input name="photo" type="file" accept="image/jpeg,image/png,image/heic" required>
+  <button>Add receipt</button>
+</form>
+
+<form id="needs">
+  <input name="on" type="date">
+  <button>This week's list</button>
+</form>
+
+<form id="have">
+  <input name="item" placeholder="catalog id, like eggs" required>
+  <input name="on" type="date">
+  <button>Still have some</button>
+</form>
+
+<form id="plan">
+  <input name="on" type="date">
+  <input name="max_stops" type="number" min="1" placeholder="max stops">
+  <button>Plan</button>
+</form>
+
+<pre id="out"></pre>
+
+<script>
+// The link is /#person=<name>&key=<key>. The part after # never reaches the server.
+const link = new URLSearchParams(location.hash.slice(1));
+const person = link.get("person");
+const key = link.get("key");
+document.getElementById("who").textContent = person ? "For " + person : "Open the link you were sent.";
+
+async function call(method, path, form, body, type) {
+  const query = new URLSearchParams({ person });
+  for (const name of ["on", "item", "max_stops"]) {
+    if (form.elements[name] && form.elements[name].value) query.set(name, form.elements[name].value);
+  }
+  const headers = { Authorization: "Bearer " + key };
+  if (type) headers["Content-Type"] = type;
+  const response = await fetch(path + "?" + query, { method, headers, body });
+  document.getElementById("out").textContent =
+    response.status + "\n" + JSON.stringify(await response.json(), null, 2);
+}
+
+const forms = {
+  status: (form) => call("GET", "/api/status", form),
+  receipts: (form) => {
+    const photo = form.elements.photo.files[0];
+    return call("POST", "/api/receipts", form, photo, photo.type);
+  },
+  needs: (form) => call("GET", "/api/needs", form),
+  have: (form) => call("POST", "/api/have", form),
+  plan: (form) => call("GET", "/api/plan", form),
+};
+for (const [id, send] of Object.entries(forms)) {
+  document.getElementById(id).addEventListener("submit", (event) => {
+    event.preventDefault();
+    send(event.target);
+  });
+}
+</script>
 </body>
 </html>

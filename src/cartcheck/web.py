@@ -7,6 +7,7 @@ import hmac
 import json
 import mimetypes
 import re
+import socket
 import tempfile
 import traceback
 from collections.abc import Callable
@@ -16,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import BinaryIO
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from cartcheck.catalog import CatalogItem, load_catalog
 from cartcheck.cli import (
@@ -421,6 +422,46 @@ def make_server(
     # Fail now, with the CLI's sentence, rather than on every request.
     open_public(data_dir).close()
     # One request at a time on purpose: this Mac runs one model call at a time.
-    server = HTTPServer((host, port), Handler)
+    try:
+        server = HTTPServer((host, port), Handler)
+    except OSError as error:
+        message = f"Can't serve on {host}:{port}: {error.strerror}. Try another --port."
+        raise ValueError(message) from error
     server.app = App(data_dir, config, load_catalog(), read_text, ask_model)
     return server
+
+
+def lan_address() -> str:
+    """This Mac's address on the local network, for the links."""
+    # Connecting a UDP socket only picks the network to use. No packet is sent.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.168.0.1", 9))
+            return probe.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def serve(
+    host: str,
+    port: int,
+    data_dir: Path,
+    read_text: Callable[[Path], str],
+    ask_model: Callable[[str, dict], str],
+) -> None:
+    """Prints each person's link, then answers requests until Ctrl-C."""
+    server = make_server(host, port, data_dir, read_text, ask_model)
+    shown = lan_address() if host == "0.0.0.0" else host
+    base = f"http://{shown}:{server.server_address[1]}"
+    print(f"CartCheck is serving {data_dir} at {base} (one request at a time). Ctrl-C stops it.")
+    print("Send each person their own link (anyone with a link sees that person's data):")
+    for name in server.app.config.people:
+        key = server.app.config.keys[name]
+        print(f"  {name}  {base}/#person={quote(name, safe='')}&key={quote(key, safe='')}")
+    print(f"To make a new key for the config: {MAKE_A_KEY}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+    finally:
+        server.server_close()
