@@ -4,6 +4,7 @@ The raw OCR text stays in memory. Only the Receipt's fields are ever saved.
 """
 
 import re
+import statistics
 from collections.abc import Callable
 from pathlib import Path
 
@@ -40,6 +41,36 @@ def read_text(image: Path) -> str:
     # shortcut: lines come in Vision's order, not grouped into rows. Group by row if real
     # receipts (M11) show prices split from their names.
     return "\n".join(text for text, _confidence, _box in ocrmac.OCR(str(image)).recognize())
+
+
+# What Vision gives for each piece of text: (text, confidence, (x, y, width, height)), all 0 to 1,
+# with y measured up from the bottom of the image.
+Observation = tuple[str, float, tuple[float, float, float, float]]
+
+
+def group_into_rows(observations: list[Observation]) -> str:
+    """The receipt as text, one printed row per line, rows top to bottom, left to right in a row."""
+    if not observations:
+        return ""
+    half_height = statistics.median(box[3] for _text, _confidence, box in observations) / 2
+    top_first = sorted(observations, key=lambda seen: seen[2][1] + seen[2][3] / 2, reverse=True)
+
+    rows: list[list[Observation]] = []
+    row_centre = 0.0
+    for seen in top_first:
+        _x, y, _width, height = seen[2]
+        centre = y + height / 2
+        # A row is measured from its top piece, so a slow drift can't chain two rows together.
+        if rows and row_centre - centre <= half_height:
+            rows[-1].append(seen)
+            continue
+        rows.append([seen])
+        row_centre = centre
+
+    return "\n".join(
+        " ".join(text for text, _confidence, _box in sorted(row, key=lambda seen: seen[2][0]))
+        for row in rows
+    )
 
 
 def ask_local_model(prompt: str, schema: dict) -> str:

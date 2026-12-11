@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from cartcheck.read import ask_for_receipt, ask_local_model, parse_receipt, read_text
+from cartcheck.read import (
+    ask_for_receipt,
+    ask_local_model,
+    group_into_rows,
+    parse_receipt,
+    read_text,
+)
 from cartcheck.receipt import check_total
 
 RECEIPTS = Path(__file__).parent / "fixtures" / "receipts"
@@ -80,6 +86,33 @@ def test_the_read_lines_come_back_before_the_total_is_checked():
     receipt = ask_for_receipt("", fake_model(json.dumps(answer)))
     assert not check_total(receipt)
     assert len(receipt.lines) == 5
+
+
+# Vision gives (text, confidence, (x, y, w, h)) with y from the bottom, and reads the name
+# column before the price column.
+NAMES = [
+    ("MILK GAL", 0.95, (0.1, 0.80, 0.3, 0.02)),
+    ("BANANAS", 0.95, (0.1, 0.77, 0.2, 0.02)),
+    ("EGGS 12CT", 0.95, (0.1, 0.74, 0.3, 0.02)),
+]
+
+
+def prices(drop: float) -> list:
+    return [
+        ("3.69", 0.95, (0.7, 0.80 - drop, 0.1, 0.02)),
+        ("1.13", 0.95, (0.7, 0.77 - drop, 0.1, 0.02)),
+        ("2.99", 0.95, (0.7, 0.74 - drop, 0.1, 0.02)),
+    ]
+
+
+def test_names_and_prices_given_column_by_column_come_back_as_rows():
+    text = group_into_rows(NAMES + prices(drop=0))
+    assert text == "MILK GAL 3.69\nBANANAS 1.13\nEGGS 12CT 2.99"
+
+
+def test_a_price_column_sitting_slightly_lower_still_joins_its_names():
+    text = group_into_rows(NAMES + prices(drop=0.008))
+    assert text == "MILK GAL 3.69\nBANANAS 1.13\nEGGS 12CT 2.99"
 
 
 @pytest.mark.real_ocr
