@@ -15,14 +15,11 @@ export function NeedsView({ link, reload, needed, onAdd }: Props) {
   if (needed > 0) {
     return <Missing needed={needed} onAdd={onAdd} />;
   }
-  if (needs.state === "loading" && renewals === 0) {
+  if (needs.state === "loading") {
     return <Rows label="Checking what runs out" />;
   }
   if (needs.state === "failed") {
     return <Problem error={needs.error} onAdd={onAdd} />;
-  }
-  if (needs.state === "loading") {
-    return <Rows label="Checking what runs out" />;
   }
 
   const renew = async (item: NeedItem) => {
@@ -102,7 +99,7 @@ function Due({ item, before, today, renew }: DueProps) {
         )}
       </span>
       <span className="due-date">
-        {before && <s className="stamp-old">{day(before)}</s>}
+        {before && before !== item.run_out && <s className="stamp-old">{day(before)}</s>}
         <span className={overdue ? "stamp overdue" : "stamp"}>{overdue ? "Out now" : day(item.run_out)}</span>
       </span>
       <button className="button quiet" disabled={state === "renewing"} onClick={onRenew}>

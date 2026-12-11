@@ -30,18 +30,20 @@ export function PlanView({ link, reload, needed, onAdd }: Props) {
   if (plan.state === "failed") {
     return <Problem error={plan.error} onAdd={onAdd} />;
   }
-  return <Week plan={plan.data} person={link.person} onMore={setMaxStops} />;
+  return <Week plan={plan.data} stale={plan.stale} person={link.person} onMore={setMaxStops} />;
 }
 
 function MoreStops({ max, onMore }: { max: number; onMore: (stops: number) => void }) {
   return (
-    <button className="button" onClick={() => onMore(max + 1)}>
+    <button className="button quiet" onClick={() => onMore(max + 1)}>
       Allow {max + 1} stops
     </button>
   );
 }
 
-function Week({ plan, person, onMore }: { plan: Plan; person: string; onMore: (stops: number) => void }) {
+type WeekProps = { plan: Plan; stale: boolean; person: string; onMore: (stops: number) => void };
+
+function Week({ plan, stale, person, onMore }: WeekProps) {
   const [bought, toggle] = useBought(person, plan.on);
   if (plan.stops.length === 0) {
     return (
@@ -54,7 +56,7 @@ function Week({ plan, person, onMore }: { plan: Plan; person: string; onMore: (s
   const stops = plan.stops.length === 1 ? "1 stop" : `${plan.stops.length} stops`;
   return (
     <>
-      <section className="summary">
+      <section className="summary" aria-busy={stale}>
         <h1>
           Week of {day(plan.on)}: {stops}, about <span className="money">{dollars(plan.total_cents)}</span>
         </h1>
@@ -159,7 +161,10 @@ function Line({ line, done, toggle }: { line: PlanLine; done: boolean; toggle: (
       <span className="money line-price">{dollars(line.cents)}</span>
       <span className="line-source">
         <Mark kind={freshness(line.source)} />
-        {seen(line.source, line.days_old)} · {dollars(line.low_cents)} to {dollars(line.high_cents)}
+        <span>
+          {seen(line.source, line.days_old)} · <span className="money">{dollars(line.low_cents)}</span> to{" "}
+          <span className="money">{dollars(line.high_cents)}</span>
+        </span>
       </span>
     </li>
   );

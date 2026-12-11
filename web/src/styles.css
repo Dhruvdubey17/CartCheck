@@ -32,7 +32,7 @@
   --card: #f8f1dc; /* the card stock */
   --rule: #9fb2d6; /* blue ruling */
   --text: #26221c;
-  --muted: #5b5244;
+  --muted: #5a4b2c;
   --sans: "Public Sans", system-ui, sans-serif;
   --stamp: "Courier Prime", ui-monospace, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -174,7 +174,7 @@ code {
     background-size 200ms var(--ease-out);
 }
 
-.tab[aria-selected="true"] {
+.tab[aria-current="true"] {
   color: var(--card);
   background-size: 100% 3px;
 }
@@ -191,8 +191,16 @@ code {
   max-width: 46rem;
   margin: 0 auto;
   padding: 1.5rem 1rem 4rem;
+}
+
+.page,
+.add-view {
   display: grid;
   gap: 1rem;
+}
+
+.add-view[hidden] {
+  display: none;
 }
 
 .card {
@@ -294,6 +302,21 @@ code {
 
 .upload {
   justify-self: start;
+}
+
+.upload:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.upload:has(input:disabled) {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.summary[aria-busy="true"],
+.summary[aria-busy="true"] ~ * {
+  opacity: 0.6;
 }
 
 /* A stop: a checkout card with a red double rule under its head and blue ruling between lines. */
@@ -631,7 +654,7 @@ code {
   height: 3px;
   background: var(--ink);
   transform-origin: left;
-  animation: reading 30s cubic-bezier(0.1, 0.6, 0.2, 1) forwards;
+  animation: reading 60s cubic-bezier(0.1, 0.6, 0.2, 1) forwards;
 }
 
 @keyframes reading {

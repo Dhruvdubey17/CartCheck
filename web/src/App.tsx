@@ -49,14 +49,11 @@ function Signed({ link }: { link: NonNullable<ReturnType<typeof readLink>> }) {
             {status.state === "done" && <span className="count"> · {status.data.receipts} receipts</span>}
           </span>
         </div>
-        <nav className="tabs" role="tablist" aria-label="Views">
+        <nav className="tabs" aria-label="Views">
           {VIEWS.map((v) => (
             <button
               key={v.id}
-              role="tab"
-              id={`tab-${v.id}`}
-              aria-selected={view === v.id}
-              aria-controls={`view-${v.id}`}
+              aria-current={view === v.id}
               className="tab"
               onClick={() => setView(v.id)}
             >
@@ -65,10 +62,13 @@ function Signed({ link }: { link: NonNullable<ReturnType<typeof readLink>> }) {
           ))}
         </nav>
       </header>
-      <main className="page" id={`view-${view}`} role="tabpanel" aria-labelledby={`tab-${view}`}>
+      <main className="page">
         {view === "plan" && <PlanView link={link} reload={saved} needed={needed} onAdd={() => setView("add")} />}
         {view === "needs" && <NeedsView link={link} reload={saved} needed={needed} onAdd={() => setView("add")} />}
-        {view === "add" && <AddView link={link} onSaved={() => setSaved((n) => n + 1)} />}
+        {/* Stays mounted, so a receipt still being read keeps its row while you look at another view. */}
+        <div className="add-view" hidden={view !== "add"}>
+          <AddView link={link} onSaved={() => setSaved((n) => n + 1)} />
+        </div>
       </main>
     </>
   );

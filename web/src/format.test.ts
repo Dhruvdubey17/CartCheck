@@ -17,10 +17,10 @@ describe("day", () => {
 
 describe("seen", () => {
   it("puts the age into a sighting label", () => {
-    expect(seen("seen here", 6)).toBe("seen 6 days ago here");
-    expect(seen("seen at another Trader Joe's", 13)).toBe("seen 13 days ago at another Trader Joe's");
-    expect(seen("seen here", 0)).toBe("seen today here");
-    expect(seen("seen here", 1)).toBe("seen yesterday here");
+    expect(seen("seen here", 6)).toBe("seen here, 6 days ago");
+    expect(seen("seen at another Trader Joe's", 13)).toBe("seen at another Trader Joe's, 13 days ago");
+    expect(seen("seen here", 0)).toBe("seen here, today");
+    expect(seen("seen here", 1)).toBe("seen here, yesterday");
   });
 
   it("leaves an estimate's label as it is", () => {

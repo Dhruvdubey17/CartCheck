@@ -23,7 +23,7 @@ export function seen(source: string, daysOld: number | null): string {
     return source;
   }
   const ago = daysOld === 0 ? "today" : daysOld === 1 ? "yesterday" : `${daysOld} days ago`;
-  return `seen ${ago} ${source.slice("seen ".length)}`;
+  return `${source}, ${ago}`;
 }
 
 export type Freshness = "here" | "chain" | "estimate";

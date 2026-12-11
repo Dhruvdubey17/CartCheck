@@ -10,6 +10,7 @@ type Upload = { id: number; name: string; result: ReceiptResult | "waiting" | "r
 
 export function AddView({ link, onSaved }: { link: Link; onSaved: () => void }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const busy = uploads.some((u) => u.result === "waiting" || u.result === "reading");
 
   const send = async (files: File[]) => {
     const batch = files.map((file, index) => ({ id: Date.now() + index, name: file.name, result: "waiting" as const }));
@@ -41,8 +42,9 @@ export function AddView({ link, onSaved }: { link: Link; onSaved: () => void }) 
       <section className="summary">
         <h1>Add receipts</h1>
         <p className="range">
-          Take a photo of the whole receipt, flat and in focus. Each one takes about 30 seconds to read. A receipt
-          whose lines don't add up to its total isn't saved, and you'll see why.
+          Take a photo of the whole receipt, flat and in focus. Each one takes about a minute to read, and the
+          other views wait while it does. A receipt whose lines don't add up to its total isn't saved, and you'll
+          see why.
         </p>
       </section>
       <label className="button primary upload">
@@ -51,6 +53,7 @@ export function AddView({ link, onSaved }: { link: Link; onSaved: () => void }) 
           type="file"
           accept={TYPES.join(",")}
           multiple
+          disabled={busy}
           className="visually-hidden"
           onChange={(event) => {
             const files = [...(event.target.files ?? [])];
@@ -78,7 +81,7 @@ function UploadRow({ upload }: { upload: Upload }) {
     return (
       <li className="card upload-row">
         <span className="upload-name">{name}</span>
-        <span className="upload-state">{result === "waiting" ? "Waiting" : "Reading, about 30 seconds"}</span>
+        <span className="upload-state">{result === "waiting" ? "Waiting" : "Reading, about a minute"}</span>
         {result === "reading" && <span className="progress" aria-hidden="true" />}
       </li>
     );
