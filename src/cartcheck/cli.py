@@ -396,7 +396,14 @@ def main(
     for command in (needs, have_command, plan):
         command.add_argument("--on", type=date.fromisoformat, default=date.today(), help="a date")
     commands.add_parser("fetch", help="download the public data into the data dir")
-    commands.add_parser("backtest", help="run the backtests and write results/*.json")
+    backtest_command = commands.add_parser("backtest", help="run a backtest, write results/*.json")
+    backtest_command.add_argument(
+        "which",
+        nargs="?",
+        choices=["public", "reading"],
+        default="public",
+        help="public: the models on the public data; reading: the labeled images in receipts/",
+    )
     args = parser.parse_args(argv)
 
     data_dir = Path(args.data_dir)
@@ -404,6 +411,14 @@ def main(
         if args.command == "fetch":
             public_data.fetch(data_dir, load_catalog())
             print(f"Saved the public data to {data_dir / 'public.duckdb'}.")
+            return 0
+        if args.command == "backtest" and args.which == "reading":
+            # Not part of the default backtest: every image costs an OCR pass and model calls.
+            reading = backtest.backtest_reading(
+                data_dir / "receipts", load_catalog(), read_text, ask_model
+            )
+            backtest.write_result(RESULTS, "reading", reading)
+            print("Wrote results/reading.json.")
             return 0
         if args.command == "backtest":
             example = load_config(EXAMPLE_CONFIG)

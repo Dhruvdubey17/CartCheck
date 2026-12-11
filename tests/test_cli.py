@@ -440,6 +440,26 @@ def test_backtest_runs_with_the_example_config_s_stop_times_and_person(
     )
 
 
+def test_backtest_reading_reads_the_receipts_folder_with_the_real_reader_and_model(
+    tmp_path, monkeypatch, capsys
+):
+    calls = []
+    monkeypatch.setattr(
+        backtest, "backtest_reading", lambda *args: calls.append(args) or {"receipts": 1}
+    )
+    monkeypatch.setattr(backtest, "write_result", lambda *args: calls.append(args))
+    read_text, ask_model = (lambda image: ""), (lambda prompt, schema: "")
+
+    argv = ["--data-dir", str(tmp_path), "backtest", "reading"]
+    assert main(argv, read_text, ask_model) == 0
+
+    [(receipts_dir, catalog, reader, model), written] = calls
+    assert (receipts_dir, reader, model) == (tmp_path / "receipts", read_text, ask_model)
+    assert "eggs" in catalog
+    assert written == (Path("results"), "reading", {"receipts": 1})
+    assert capsys.readouterr().out == "Wrote results/reading.json.\n"
+
+
 def test_a_plan_for_an_earlier_day_uses_only_prices_seen_by_then(golden_data_dir, capsys):
     # Bananas at Trader Joe's: jo's receipt on 2026-11-21 is the last one by the 26th. alex's
     # on 2026-11-28 comes later and must not count.
