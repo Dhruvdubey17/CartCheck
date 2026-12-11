@@ -142,13 +142,13 @@ def test_the_tilt_of_a_drawn_receipt_in_uneven_light_is_found_within_half_a_degr
 
 @pytest.mark.real_ocr
 @pytest.mark.skipif(sys.platform != "darwin", reason="Apple Vision runs only on macOS")
-def test_apple_vision_reads_a_drawn_receipt(tmp_path):
+def test_apple_vision_reads_a_tilted_drawn_receipt_back_into_rows(tmp_path):
     path = tmp_path / "receipt.png"
-    draw_receipt().save(path)
+    draw_receipt().rotate(-1.5, expand=True, fillcolor="white").save(path)
 
-    text = read_text(path)
-    for name in ["EGGS", "MILK", "BANANAS", "BREAD", "TOTAL"]:
-        assert name in text.upper()
+    rows = read_text(path).upper().splitlines()
+    for name, price in [("EGGS", "2.99"), ("MILK", "3.49"), ("BREAD", "1.99"), ("TOTAL", "15.17")]:
+        assert any(name in row and price in row for row in rows), rows
 
 
 @pytest.mark.real_model

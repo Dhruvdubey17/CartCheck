@@ -39,15 +39,6 @@ Receipt:
 MASKED_NUMBER = re.compile(r"[X*#]{4,}", re.IGNORECASE)
 
 
-def read_text(image: Path) -> str:
-    # Imported here because ocrmac installs only on macOS.
-    from ocrmac import ocrmac
-
-    # shortcut: lines come in Vision's order, not grouped into rows. Group by row if real
-    # receipts (M11) show prices split from their names.
-    return "\n".join(text for text, _confidence, _box in ocrmac.OCR(str(image)).recognize())
-
-
 # Phone photos of a receipt lie within a few degrees of straight.
 TILTS = np.linspace(-3, 3, 61)
 
@@ -93,6 +84,18 @@ def group_into_rows(observations: list[Observation]) -> str:
         " ".join(text for text, _confidence, _box in sorted(row, key=lambda seen: seen[2][0]))
         for row in rows
     )
+
+
+def read_text(image: Path) -> str:
+    # Imported here because ocrmac, which brings Pillow, installs only on macOS.
+    from ocrmac import ocrmac
+    from PIL import Image
+
+    photo = Image.open(image)
+    # shortcut: undoes a turn of up to 3 degrees, not a photo taken at a slant or curled paper.
+    # Group along each line's own slope if real photos show rows still split.
+    level = photo.rotate(-find_tilt(photo), expand=True, fillcolor="white")
+    return group_into_rows(ocrmac.OCR(level).recognize())
 
 
 def ask_local_model(prompt: str, schema: dict) -> str:
