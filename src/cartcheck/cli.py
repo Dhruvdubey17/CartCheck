@@ -21,7 +21,7 @@ from cartcheck.cycles import days_per_pack, fit_priors, purchase_days
 from cartcheck.db import connect, find_or_add_person, save_receipt
 from cartcheck.match import match_items
 from cartcheck.needs import WEEKDAYS, Need, needs_this_week, next_shop_day
-from cartcheck.plan import Line, Store, Subscription, WeekPlan, plan_week
+from cartcheck.plan import Line, Person, Store, Subscription, WeekPlan, plan_week
 from cartcheck.prices import (
     fit_noises,
     load_bls_cents,
@@ -44,14 +44,6 @@ KINDS = {
     list: "a list",
     date: "a date like 2026-12-05",
 }
-
-
-@dataclass(frozen=True)
-class Person:
-    name: str
-    shop_day: str  # a lowercase weekday name
-    subscriptions: tuple[Subscription, ...]
-    cents_per_hour: int
 
 
 @dataclass(frozen=True)

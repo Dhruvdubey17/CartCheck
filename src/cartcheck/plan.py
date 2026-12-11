@@ -33,6 +33,14 @@ class Subscription:
 
 
 @dataclass(frozen=True)
+class Person:
+    name: str
+    shop_day: str  # a lowercase weekday name
+    subscriptions: tuple[Subscription, ...]
+    cents_per_hour: int
+
+
+@dataclass(frozen=True)
 class Line:
     item_id: str
     cents: int  # for the whole amount needed
