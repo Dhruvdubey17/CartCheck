@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from test_cli import (
     EXAMPLE_CONFIG,
+    GOLDEN,
     GOLDEN_CONFIG,
     RECEIPTS,
     build_public_database,
@@ -169,3 +170,68 @@ def test_only_files_in_the_static_folder_are_served(port, path):
     status, content_type, body = call(port, "GET", path)
     assert (status, content_type) == (404, "application/json")
     assert b"import" not in body
+
+
+def test_needs_gives_the_list_for_the_next_shop_day_with_run_out_dates_and_ranges(port):
+    run_out = {"run_out": "2026-12-05", "low": "2026-12-04", "high": "2026-12-06"}
+    assert api(port, "GET", "/api/needs?person=alex&on=2026-11-30", KEYS["alex"]) == (
+        200,
+        {
+            "on": "2026-12-06",
+            "items": [
+                {"item_id": "bananas", "name": "bananas", "packs": 1} | run_out,
+                {"item_id": "eggs", "name": "eggs, large", "packs": 1} | run_out,
+                {"item_id": "milk", "name": "milk", "packs": 1} | run_out,
+            ],
+            "left_out": 1,
+        },
+    )
+
+
+def test_needs_with_nothing_due_is_an_empty_list(port):
+    assert api(port, "GET", "/api/needs?person=sam&on=2026-09-27", KEYS["sam"]) == (
+        200,
+        {"on": "2026-10-03", "items": [], "left_out": 0},
+    )
+
+
+@pytest.mark.parametrize("endpoint", ["needs"])
+def test_needs_and_plan_under_10_receipts_are_409_with_the_cli_s_sentence(port, endpoint):
+    sentence = (GOLDEN / "too_few_receipts.txt").read_text().strip()
+    assert api(port, "GET", f"/api/{endpoint}?person=jo&on=2026-11-30", KEYS["jo"]) == (
+        409,
+        {"error": sentence, "receipts_needed": 7},
+    )
+
+
+@pytest.mark.parametrize("on", ["2026-13-01", "next%20week", "2026-W49-1", "20261130", ""])
+def test_a_date_that_is_not_yyyy_mm_dd_is_400(port, on):
+    assert api(port, "GET", f"/api/needs?person=alex&on={on}", KEYS["alex"]) == (
+        400,
+        {"error": "on needs a real date like 2026-12-11."},
+    )
+
+
+def test_have_saves_that_the_person_still_has_some_and_pushes_the_run_out_later(port):
+    def eggs_run_out() -> str:
+        items = api(port, "GET", "/api/needs?person=alex&on=2026-12-05", KEYS["alex"])[1]["items"]
+        return next(item["run_out"] for item in items if item["item_id"] == "eggs")
+
+    before = eggs_run_out()
+    assert api(port, "POST", "/api/have?person=alex&item=eggs&on=2026-12-05", KEYS["alex"]) == (
+        200,
+        {"item_id": "eggs", "checked_on": "2026-12-05"},
+    )
+    assert eggs_run_out() > before
+
+
+@pytest.mark.parametrize(
+    ("query", "error"),
+    [
+        ("&item=egg", "egg isn't a catalog id. The closest: eggs."),
+        ("", "have needs item, a catalog id like eggs."),
+    ],
+)
+def test_have_with_an_unknown_or_missing_item_is_400(port, query, error):
+    path = f"/api/have?person=alex{query}"
+    assert api(port, "POST", path, KEYS["alex"]) == (400, {"error": error})

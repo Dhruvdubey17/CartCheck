@@ -17,8 +17,18 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from cartcheck.catalog import CatalogItem, load_catalog
-from cartcheck.cli import MIN_RECEIPTS, Config, load_config, open_public, saved_receipts
+from cartcheck.cli import (
+    MIN_RECEIPTS,
+    Config,
+    have,
+    load_config,
+    open_public,
+    saved_receipts,
+    too_few_receipts,
+    weekly_needs,
+)
 from cartcheck.db import connect
+from cartcheck.needs import next_shop_day
 
 MIN_KEY_LENGTH = 16
 MAKE_A_KEY = """python -c "import secrets; print(secrets.token_urlsafe(16))\""""
@@ -121,6 +131,46 @@ def get_status(app: App, query: Query) -> tuple[int, dict]:
     }
 
 
+def too_few(person: str, saved: int) -> tuple[int, dict]:
+    return 409, {
+        "error": too_few_receipts(person, saved),
+        "receipts_needed": MIN_RECEIPTS - saved,
+    }
+
+
+def get_needs(app: App, query: Query) -> tuple[int, dict]:
+    """The list for the person's next shop day ("on"), as cartcheck needs prints it."""
+    with connect(app.data_dir / "cartcheck.duckdb") as con, open_public(app.data_dir) as public:
+        person_id, saved = saved_receipts(con, query.person)
+        if saved < MIN_RECEIPTS:
+            return too_few(query.person, saved)
+        next_shop = next_shop_day(query.on, app.config.people[query.person].shop_day)
+        needs, left_out = weekly_needs(con, public, person_id, query.on, next_shop, app.catalog)
+    items = [
+        {
+            "item_id": need.item_id,
+            "name": app.catalog[need.item_id].name,
+            "packs": need.packs,
+            "run_out": str(need.run_out.median),
+            "low": str(need.run_out.low),
+            "high": str(need.run_out.high),
+        }
+        for need in needs
+    ]
+    return 200, {"on": str(next_shop), "items": items, "left_out": left_out}
+
+
+def post_have(app: App, query: Query) -> tuple[int, dict]:
+    if not query.item:
+        return 400, {"error": "have needs item, a catalog id like eggs."}
+    try:
+        with connect(app.data_dir / "cartcheck.duckdb") as con:
+            have(con, query.person, query.item, query.on, app.catalog)
+    except ValueError as error:
+        return 400, {"error": str(error)}
+    return 200, {"item_id": query.item, "checked_on": str(query.on)}
+
+
 def static_file(path: str) -> Path | None:
     """The file a page path names: / is index.html, /static/<name> is that file. Else None."""
     if path == "/":
@@ -170,6 +220,10 @@ class Handler(BaseHTTPRequestHandler):
             match url.path:
                 case "/api/status":
                     status, body = get_status(app, query)
+                case "/api/needs":
+                    status, body = get_needs(app, query)
+                case "/api/have":
+                    status, body = post_have(app, query)
         except Exception:
             traceback.print_exc()  # to the terminal running serve, never to the client
             status, body = 500, SERVER_FAILED
