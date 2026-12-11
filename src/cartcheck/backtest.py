@@ -201,7 +201,7 @@ def backtest_plan(
             item_id: people[person_id] for item_id, people in days.items() if person_id in people
         }
         needs = needs_this_week(
-            con, person_id, bought, priors, catalog, next_shop_day(on, shop_day)
+            con, person_id, bought, priors, catalog, next_shop_day(on, shop_day), last_day
         )
         if not needs:
             nothing_due += 1

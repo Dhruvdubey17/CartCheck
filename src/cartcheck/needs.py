@@ -18,12 +18,14 @@ WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 PACK_SIZES = """
 SELECT p.item_id, p.size_amount, p.size_unit
 FROM purchases p JOIN receipts r ON r.id = p.receipt_id
-WHERE r.person_id = $person_id
+WHERE r.person_id = $person_id AND r.bought_on <= $through
 ORDER BY r.bought_on
 """
 
 LATEST_STILL_HAVE = """
-SELECT item_id, max(checked_on) FROM still_have WHERE person_id = $person_id GROUP BY item_id
+SELECT item_id, max(checked_on) FROM still_have
+WHERE person_id = $person_id AND checked_on <= $through
+GROUP BY item_id
 """
 
 
@@ -69,13 +71,18 @@ def needs_this_week(
     priors: dict[str, Prior],
     catalog: dict[str, CatalogItem],
     next_shop: date,
+    through: date,
 ) -> list[Need]:
-    """This week's list from the items in bought (item -> [(day, packs)]) that have a prior."""
+    """This week's list from the items in bought (item -> [(day, packs)]) that have a prior.
+
+    Pack sizes and "still have some" notes count only up to the day through.
+    """
+    known_by = {"person_id": person_id, "through": through}
     pack_sizes = {}
-    for item_id, amount, unit in con.execute(PACK_SIZES, {"person_id": person_id}).fetchall():
+    for item_id, amount, unit in con.execute(PACK_SIZES, known_by).fetchall():
         if item_id in catalog:
             pack_sizes[item_id] = amount if unit == catalog[item_id].unit else None
-    still_have = dict(con.execute(LATEST_STILL_HAVE, {"person_id": person_id}).fetchall())
+    still_have = dict(con.execute(LATEST_STILL_HAVE, known_by).fetchall())
 
     needs = []
     for item_id, purchases in bought.items():

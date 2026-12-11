@@ -88,7 +88,9 @@ def test_this_weeks_needs_use_the_prior_the_posterior_mean_and_the_latest_pack_s
     catalog = load_catalog()
 
     # Coffee has no prior, so it is left out.
-    needs = needs_this_week(con, 1, bought, {"eggs": prior, "milk": prior}, catalog, SUNDAY)
+    needs = needs_this_week(
+        con, 1, bought, {"eggs": prior, "milk": prior}, catalog, SUNDAY, SATURDAY
+    )
 
     posterior = update(prior, [7.0, 7.0])
     mean_days = posterior.k * posterior.b / (posterior.a - 1)
@@ -110,7 +112,28 @@ def test_only_a_still_have_entry_after_the_last_purchase_moves_the_run_out():
     )
     con.execute("INSERT INTO still_have VALUES (1, 'milk', '2026-11-10')")
 
-    needs = needs_this_week(con, 1, bought, {"eggs": prior, "milk": prior}, load_catalog(), SUNDAY)
+    needs = needs_this_week(
+        con, 1, bought, {"eggs": prior, "milk": prior}, load_catalog(), SUNDAY, SATURDAY
+    )
 
     assert needs[0].run_out == predict_run_out(bought["eggs"], prior, date(2026, 11, 25))
     assert needs[1].run_out == predict_run_out(bought["milk"], prior)
+
+
+def test_pack_sizes_and_still_have_entries_after_the_planning_day_are_left_out():
+    con, bought = alex_bought_eggs_milk_and_coffee_weekly()
+    prior = Prior(k=2.0, a=5.0, b=20.0)
+    con.execute("INSERT INTO still_have VALUES (1, 'eggs', '2026-11-12')")
+    # Planning on November 10: the 18 ct eggs of the 15th and the note of the 12th come later.
+    through = date(2026, 11, 10)
+    eggs_by_then = [(day, packs) for day, packs in bought["eggs"] if day <= through]
+    monday = date(2026, 11, 16)
+
+    [need] = needs_this_week(
+        con, 1, {"eggs": eggs_by_then}, {"eggs": prior}, load_catalog(), monday, through
+    )
+
+    posterior = update(prior, [7.0])
+    mean_days = posterior.k * posterior.b / (posterior.a - 1)
+    run_out = predict_run_out(eggs_by_then, prior)
+    assert need == need_for(load_catalog()["eggs"], run_out, mean_days, 12.0, monday)

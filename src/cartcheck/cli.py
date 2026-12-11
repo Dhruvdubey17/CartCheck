@@ -236,6 +236,7 @@ def weekly_needs(
     con: duckdb.DuckDBPyConnection,
     public: duckdb.DuckDBPyConnection,
     person_id: int,
+    today: date,
     next_shop: date,
     catalog: dict[str, CatalogItem],
 ) -> tuple[list[Need], int]:
@@ -255,7 +256,7 @@ def weekly_needs(
             for purchases in days.get(item_id, {}).values()
         ]
     priors = fit_priors(days_by_item)
-    needs = needs_this_week(con, person_id, bought, priors, catalog, next_shop)
+    needs = needs_this_week(con, person_id, bought, priors, catalog, next_shop, today)
     return needs, len(bought) - len(priors)
 
 
@@ -452,7 +453,7 @@ def main(
         person_id = person_with_receipts(con, args.person)
         public = open_public(data_dir)
         next_shop = next_shop_day(args.on, person.shop_day)
-        needs, left_out = weekly_needs(con, public, person_id, next_shop, catalog)
+        needs, left_out = weekly_needs(con, public, person_id, args.on, next_shop, catalog)
         if args.command == "needs" or not needs:
             print_needs(args.person, needs, next_shop, catalog)
         else:
