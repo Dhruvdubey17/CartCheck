@@ -16,7 +16,7 @@ from test_cli import (
     fake_model,
 )
 
-from cartcheck.cli import load_config
+from cartcheck.cli import NO_STORE_NOTE, load_config
 from cartcheck.web import check_keys, make_server
 
 KEYS = {"alex": "alex-key-0123456789", "sam": "sam-key-0123456789", "jo": "jo-key-0123456789"}
@@ -328,4 +328,82 @@ def test_plan_with_an_item_no_store_has_a_price_for_is_422_with_the_cli_s_senten
             "error": "No store has a price yet for bananas, eggs, milk. "
             "Add a receipt from a nearby store that has it."
         },
+    )
+
+
+JPEG = b"\xff\xd8\xff"  # how every JPEG file starts
+
+
+def upload(port: int, body: bytes, content_type: str = "image/jpeg", **headers) -> tuple:
+    headers = {"Content-Type": content_type} | headers
+    return api(port, "POST", "/api/receipts?person=alex", KEYS["alex"], headers=headers, body=body)
+
+
+def test_an_uploaded_receipt_that_adds_up_is_saved_and_read_back_line_by_line(port):
+    assert upload(port, JPEG + b"market_basket") == (
+        200,
+        {
+            "saved": True,
+            "chain": "Market Basket",
+            "branch": "Somerville",
+            "bought_on": "2026-12-01",
+            "total_cents": 1517,
+            "lines": [
+                {"name": "GV EGGS LG 12CT", "price_cents": 299, "item_id": "eggs"},
+                {"name": "MB 1% MILK 1 GAL", "price_cents": 349, "item_id": "milk"},
+                {"name": "BANANAS", "price_cents": 126, "item_id": "bananas"},
+                {"name": "WHITE BREAD 20 OZ", "price_cents": 199, "item_id": "white_bread"},
+                {"name": "CHKN THIGHS BNLS", "price_cents": 544, "item_id": "chicken_thighs"},
+            ],
+            "note": "",
+        },
+    )
+    assert api(port, "GET", "/api/status?person=alex", KEYS["alex"])[1]["receipts"] == 13
+
+
+def test_a_receipt_from_a_store_not_in_the_config_is_saved_with_add_s_note(port):
+    status, body = upload(port, JPEG + b"target")
+    assert (status, body["saved"], body["chain"]) == (200, True, "Target")
+    assert body["note"] == NO_STORE_NOTE
+
+
+def test_a_receipt_that_does_not_add_up_is_not_saved_and_says_why_as_add_does(tmp_path):
+    ask_model = fake_model({"market_basket": {"total_cents": 1617}})
+    with serving(tmp_path, GOLDEN_CONFIG, ask_model) as port:
+        status, body = upload(port, JPEG + b"market_basket")
+        receipts = api(port, "GET", "/api/status?person=alex", KEYS["alex"])[1]["receipts"]
+    assert (status, body.keys(), body["saved"], receipts) == (200, {"saved", "error"}, False, 12)
+    assert body["error"].startswith(
+        "lines and tax come to $15.17 but the receipt says $16.17:\n  GV EGGS LG 12CT  $2.99\n"
+    )
+
+
+def test_an_upload_over_15_mb_is_413_and_is_not_read(port):
+    too_big = str(15 * 1024 * 1024 + 1)
+    assert upload(port, b"", **{"Content-Length": too_big}) == (
+        413,
+        {"error": "A receipt photo can be at most 15 MB."},
+    )
+
+
+@pytest.mark.parametrize("content_type", ["image/gif", "text/plain", "application/json", ""])
+def test_an_upload_that_is_not_a_jpeg_png_or_heic_is_415(port, content_type):
+    assert upload(port, JPEG + b"market_basket", content_type) == (
+        415,
+        {"error": "Upload a receipt photo as image/jpeg, image/png or image/heic."},
+    )
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("image/png", JPEG + b"market_basket"),
+        ("image/jpeg", b"market_basket"),
+        ("image/heic", JPEG),
+    ],
+)
+def test_an_upload_whose_bytes_are_not_the_type_it_claims_is_400(port, content_type, body):
+    assert upload(port, body, content_type) == (
+        400,
+        {"error": f"The upload isn't a whole {content_type} image."},
     )

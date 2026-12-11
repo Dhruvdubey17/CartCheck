@@ -7,6 +7,7 @@ import hmac
 import json
 import mimetypes
 import re
+import tempfile
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,17 +15,20 @@ from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import parse_qs, urlsplit
 
 from cartcheck.catalog import CatalogItem, load_catalog
 from cartcheck.cli import (
     MIN_RECEIPTS,
+    NO_STORE_NOTE,
     Config,
     have,
     load_config,
     open_public,
     plan_at_cap,
     plan_for,
+    read_and_save,
     saved_receipts,
     too_few_receipts,
     weekly_needs,
@@ -40,6 +44,9 @@ STATIC = Path(__file__).parent / "static"
 STATIC_NAME = re.compile(r"[a-z0-9_-]+\.[a-z]+")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 FORBIDDEN = {"error": "unknown person or key"}
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+# The photo types a receipt may come in, and the file suffix each is read under.
+IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/heic": ".heic"}
 SERVER_FAILED = {"error": "Something went wrong on the server. The details are in its terminal."}
 
 # Each endpoint's method and the query parameters it takes besides person.
@@ -122,6 +129,60 @@ def read_query(params: dict[str, list[str]], allowed: set[str], stores: int) -> 
             raise ValueError(f"max_stops needs to be a whole number from 1 to {stores}.")
         max_stops = int(text)
     return Query(given["person"], on, given.get("item", ""), max_stops)
+
+
+def looks_like(image_type: str, data: bytes) -> bool:
+    """Whether the bytes start the way a file of that type always does."""
+    match image_type:
+        case "image/jpeg":
+            return data.startswith(b"\xff\xd8\xff")
+        case "image/png":
+            return data.startswith(b"\x89PNG\r\n\x1a\n")
+        case "image/heic":
+            return data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1")
+    return False
+
+
+def post_receipt(
+    app: App, query: Query, content_type: str, content_length: str | None, body: BinaryIO
+) -> tuple[int, dict]:
+    """Reads one receipt photo and saves it if it adds up, as cartcheck add does."""
+    image_type = content_type.split(";")[0].strip().lower()
+    if image_type not in IMAGE_TYPES:
+        return 415, {"error": "Upload a receipt photo as image/jpeg, image/png or image/heic."}
+    if content_length is None:
+        return 411, {"error": "The upload needs a Content-Length header."}
+    if not re.fullmatch(r"[0-9]{1,12}", content_length):
+        return 400, {"error": "Content-Length needs to be a whole number of bytes."}
+    if int(content_length) > MAX_UPLOAD_BYTES:
+        return 413, {"error": "A receipt photo can be at most 15 MB."}
+    data = body.read(int(content_length))
+    if len(data) < int(content_length) or not looks_like(image_type, data):
+        return 400, {"error": f"The upload isn't a whole {image_type} image."}
+
+    # The photo is on disk only while it's read, in a private folder removed straight after.
+    with tempfile.TemporaryDirectory() as folder, connect(app.data_dir / "cartcheck.duckdb") as con:
+        image = Path(folder) / f"receipt{IMAGE_TYPES[image_type]}"
+        image.write_bytes(data)
+        try:
+            receipt, item_ids, known = read_and_save(
+                con, query.person, image, app.config.stores, app.read_text, app.ask_model
+            )
+        except ValueError as error:
+            return 200, {"saved": False, "error": str(error)}
+    lines = [
+        {"name": line.name, "price_cents": line.price_cents, "item_id": item_id}
+        for line, item_id in zip(receipt.lines, item_ids, strict=True)
+    ]
+    return 200, {
+        "saved": True,
+        "chain": receipt.chain,
+        "branch": receipt.branch,
+        "bought_on": str(receipt.bought_on),
+        "total_cents": receipt.total_cents,
+        "lines": lines,
+        "note": "" if known else NO_STORE_NOTE,
+    }
 
 
 def get_status(app: App, query: Query) -> tuple[int, dict]:
@@ -297,6 +358,14 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             match url.path:
+                case "/api/receipts":
+                    status, body = post_receipt(
+                        app,
+                        query,
+                        self.headers.get("Content-Type", ""),
+                        self.headers.get("Content-Length"),
+                        self.rfile,
+                    )
                 case "/api/status":
                     status, body = get_status(app, query)
                 case "/api/needs":
