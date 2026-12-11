@@ -10,10 +10,12 @@ from cartcheck.backtest import (
     backtest_plan,
     backtest_prices,
     backtest_reading,
+    backtest_savings,
 )
 from cartcheck.catalog import load_catalog
 from cartcheck.cycles import population_prior, predict_run_out
 from cartcheck.db import connect
+from cartcheck.plan import Person, Store
 from cartcheck.prices import Z_80, fit_noise, predictive_variance, run_filter
 
 START = date(2017, 1, 1)
@@ -291,4 +293,57 @@ def test_reading_is_scored_line_by_line_on_every_receipt_read_and_staples_on_the
         "saved_lines_scored_for_staple": 3,
         "right_staple_share": 0.667,
         "redaction_violations": 1,
+    }
+
+
+def friend_trips(con, name: str, trips: list[tuple[int, str]], thighs: bool = False) -> None:
+    """A friend's receipts, each with eggs and milk, and boneless thighs with no size if asked.
+
+    No size means no unit price, and thighs have no BLS series, so no store has a price for them.
+    """
+    person = con.execute(
+        "INSERT INTO people (name) VALUES ($name) RETURNING id", {"name": name}
+    ).fetchone()[0]
+    household_trips(con, person, trips)
+    if not thighs:
+        return
+    for (receipt_id,) in con.execute(
+        "SELECT id FROM receipts WHERE person_id = $person", {"person": person}
+    ).fetchall():
+        con.execute(
+            """INSERT INTO purchases
+               VALUES ($id, 'chicken_thighs', 'THIGHS', 1, NULL, NULL, 800, false)""",
+            {"id": receipt_id},
+        )
+
+
+def test_savings_plans_the_day_after_each_receipt_from_the_tenth_on_for_people_with_ten():
+    public = connect(":memory:")
+    household_trips(public, 1, alternating([6, 8, 7, 7, 6, 8, 7, 7, 6, 8, 7], "12"))
+    household_trips(public, 2, alternating([7, 7, 8, 6, 7, 7, 8, 6, 7, 7, 8], "21"))
+    con = connect(":memory:")
+    # 11 receipts, so the 10th and the 11th are planned.
+    friend_trips(con, "ana", alternating([7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "12"))
+    # 9 receipts: too few.
+    friend_trips(con, "ben", alternating([7, 6, 8, 7, 7, 6, 8, 7], "21"), thighs=True)
+    # 10 receipts, but nobody has a price for the thighs, so the plan stops.
+    friend_trips(con, "cal", alternating([6, 8, 7, 7, 6, 8, 7, 7, 7], "12"), thighs=True)
+    people = [Person(name, "sunday", (), 0) for name in ("ana", "ben", "cal")]
+    stores = [Store("dunnhumby", "1", 10), Store("dunnhumby", "2", 20)]
+
+    result = backtest_savings(con, public, load_catalog(), people, stores)
+
+    # As in the pipeline check: a pack of each, store 2 alone 660, the plan 600, 9.091% less.
+    assert result == {
+        "label": "synthetic receipts, not real baskets",
+        "people": 2,
+        "people_under_10_receipts": 1,
+        "stores": 2,
+        "baskets": 3,
+        "baskets_with_a_plan": 2,
+        "baskets_with_nothing_due": 0,
+        "baskets_with_an_unpriced_item": 1,
+        "solver_failures": 0,
+        "items_planned": 4,
+        "percent_cheaper_than_single_store": {"mean": 9.091, "median": 9.091},
     }

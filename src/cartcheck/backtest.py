@@ -25,8 +25,8 @@ from cartcheck.cycles import (
 )
 from cartcheck.db import connect
 from cartcheck.match import match_items
-from cartcheck.needs import needs_this_week, next_shop_day
-from cartcheck.plan import Store, cheapest_plan
+from cartcheck.needs import Need, needs_this_week, next_shop_day
+from cartcheck.plan import Person, Prices, Store, cheapest_plan
 from cartcheck.prices import (
     Z_80,
     Level,
@@ -149,6 +149,23 @@ def backtest_prices(con: duckdb.DuckDBPyConnection) -> dict:
     }
 
 
+def percent_above_single_store(
+    needs: list[Need],
+    prices: Prices,
+    stores: list[Store],
+    person: Person,
+) -> float | None:
+    """How much more, in percent, the plan costs than the cheapest single store. None when the
+    solver finds no plan. Raises ValueError when no store has a price for a needed item."""
+    plan = cheapest_plan(
+        needs, prices, stores, list(person.subscriptions), person.cents_per_hour, PLAN_STOPS
+    )
+    single = cheapest_plan(needs, prices, stores, [], person.cents_per_hour, 1)
+    if plan is None or single is None:
+        return None
+    return 100 * (plan.total_cents - single.total_cents) / single.total_cents
+
+
 BUSIEST_STORES = """
 SELECT branch FROM receipts GROUP BY branch ORDER BY count(*) DESC, branch LIMIT $stores
 """
@@ -193,6 +210,7 @@ def backtest_plan(
     noises = fit_noises(sightings, list(catalog))
     bls_cents = load_bls_cents(con, catalog)
 
+    household = Person("household", shop_day, (), cents_per_hour)
     nothing_due = unpriced = failures = items_planned = 0
     differences = []
     for person_id, last_day in households:
@@ -215,16 +233,15 @@ def backtest_plan(
             bls_cents,
         )
         try:
-            plan = cheapest_plan(needs, prices, stores, [], cents_per_hour, PLAN_STOPS)
-            single = cheapest_plan(needs, prices, stores, [], cents_per_hour, 1)
+            difference = percent_above_single_store(needs, prices, stores, household)
         except ValueError:
             unpriced += 1
             continue
-        if plan is None or single is None:
+        if difference is None:
             failures += 1
             continue
         items_planned += len(needs)
-        differences.append(100 * (plan.total_cents - single.total_cents) / single.total_cents)
+        differences.append(difference)
 
     return {
         "label": "pipeline check on dunnhumby households, not a savings claim",
@@ -238,6 +255,107 @@ def backtest_plan(
         "difference_from_single_store_percent": {
             "mean": round(mean(differences), 3) if differences else None,
             "median": round(median(differences), 3) if differences else None,
+        },
+    }
+
+
+RECEIPT_DAYS = """
+SELECT r.person_id, r.bought_on FROM receipts r JOIN people p ON p.id = r.person_id
+WHERE p.name = $name
+ORDER BY r.bought_on
+"""
+
+
+def backtest_savings(
+    con: duckdb.DuckDBPyConnection,
+    public: duckdb.DuckDBPyConnection,
+    catalog: dict[str, CatalogItem],
+    people: list[Person],
+    stores: list[Store],
+) -> dict:
+    """Plans the week as of the day after each saved receipt from the 10th on, for each person
+    with 10 or more, from data up to that receipt's day. Compares each plan's total with the
+    cheapest single store's."""
+    public_days = purchase_days(public)
+    everyone_days = purchase_days(con)
+    sightings = load_sightings(con, catalog)
+    noises = fit_noises(load_sightings(public, catalog), list(catalog))
+    bls_cents = load_bls_cents(public, catalog)
+
+    planned = too_few = baskets = nothing_due = unpriced = failures = items_planned = 0
+    cheaper = []
+    for person in people:
+        receipts = con.execute(RECEIPT_DAYS, {"name": person.name}).fetchall()
+        if len(receipts) < MIN_BASKETS:
+            too_few += 1
+            continue
+        planned += 1
+        person_id = receipts[0][0]
+        for _, last_day in receipts[MIN_BASKETS - 1 :]:
+            baskets += 1
+            on = last_day + timedelta(days=1)
+            # Everyone's purchases as they stood on that day.
+            known = {
+                item_id: {
+                    p: [bought for bought in days if bought[0] <= last_day]
+                    for p, days in by_person.items()
+                }
+                for item_id, by_person in everyone_days.items()
+            }
+            bought = {
+                item_id: by_person[person_id]
+                for item_id, by_person in known.items()
+                if by_person.get(person_id) and item_id in catalog
+            }
+            # As in cartcheck needs: each prior pools dunnhumby households and people here.
+            priors = fit_priors(
+                {
+                    item_id: [
+                        days_per_pack(days)
+                        for source in (public_days, known)
+                        for days in source.get(item_id, {}).values()
+                    ]
+                    for item_id in bought
+                }
+            )
+            next_shop = next_shop_day(on, person.shop_day)
+            needs = needs_this_week(con, person_id, bought, priors, catalog, next_shop, last_day)
+            if not needs:
+                nothing_due += 1
+                continue
+            prices = prices_at(
+                [need.item_id for need in needs],
+                [(store.chain, store.branch) for store in stores],
+                on,
+                sightings_through(sightings, last_day),
+                noises,
+                bls_cents,
+            )
+            try:
+                difference = percent_above_single_store(needs, prices, stores, person)
+            except ValueError:
+                unpriced += 1
+                continue
+            if difference is None:
+                failures += 1
+                continue
+            items_planned += len(needs)
+            cheaper.append(-difference)
+
+    return {
+        "label": "synthetic receipts, not real baskets",
+        "people": planned,
+        "people_under_10_receipts": too_few,
+        "stores": len(stores),
+        "baskets": baskets,
+        "baskets_with_a_plan": len(cheaper),
+        "baskets_with_nothing_due": nothing_due,
+        "baskets_with_an_unpriced_item": unpriced,
+        "solver_failures": failures,
+        "items_planned": items_planned,
+        "percent_cheaper_than_single_store": {
+            "mean": round(mean(cheaper), 3) if cheaper else None,
+            "median": round(median(cheaper), 3) if cheaper else None,
         },
     }
 
