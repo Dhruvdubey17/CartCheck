@@ -42,7 +42,7 @@ MIN_KEY_LENGTH = 16
 MAKE_A_KEY = """python -c "import secrets; print(secrets.token_urlsafe(16))\""""
 STATIC = Path(__file__).parent / "static"
 # A plain file name, so no request can reach outside the static folder.
-STATIC_NAME = re.compile(r"[a-z0-9_-]+\.[a-z]+")
+STATIC_NAME = re.compile(r"[A-Za-z0-9_-]+\.[a-z0-9]+")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 FORBIDDEN = {"error": "unknown person or key"}
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024

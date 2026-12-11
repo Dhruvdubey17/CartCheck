@@ -161,12 +161,19 @@ def test_an_unknown_endpoint_is_404_and_the_wrong_method_is_405_both_in_json(por
     assert api(port, "PUT", "/api/status?person=alex", KEYS["alex"])[0] == 501
 
 
-def test_the_page_is_served_at_the_root_and_under_static_and_calls_every_endpoint(port):
+def test_the_page_is_served_at_the_root_and_under_static_with_every_file_it_loads(port):
     status, content_type, page = call(port, "GET", "/")
     assert (status, content_type) == (200, "text/html")
     assert call(port, "GET", "/static/index.html")[2] == page
-    for endpoint in ["receipts", "status", "needs", "have", "plan"]:
-        assert f'"/api/{endpoint}"'.encode() in page
+    files = re.findall(r'"(/static/[^"]+)"', page.decode())
+    assert files
+    for file in files:
+        status, _, body = call(port, "GET", file)
+        assert status == 200, file
+        # The stylesheet loads the fonts.
+        files += (
+            re.findall(r"url\((/static/[^)]+)\)", body.decode()) if file.endswith(".css") else []
+        )
 
 
 @pytest.mark.parametrize(
