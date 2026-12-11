@@ -2,11 +2,13 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from cartcheck.read import (
     ask_for_receipt,
     ask_local_model,
+    find_tilt,
     group_into_rows,
     parse_receipt,
     read_text,
@@ -115,9 +117,7 @@ def test_a_price_column_sitting_slightly_lower_still_joins_its_names():
     assert text == "MILK GAL 3.69\nBANANAS 1.13\nEGGS 12CT 2.99"
 
 
-@pytest.mark.real_ocr
-@pytest.mark.skipif(sys.platform != "darwin", reason="Apple Vision runs only on macOS")
-def test_apple_vision_reads_a_drawn_receipt(tmp_path):
+def draw_receipt():
     from PIL import Image, ImageDraw, ImageFont
 
     lines = (RECEIPTS / "market_basket.txt").read_text().splitlines()
@@ -126,8 +126,25 @@ def test_apple_vision_reads_a_drawn_receipt(tmp_path):
     font = ImageFont.load_default(size=32)
     for row, line in enumerate(lines):
         draw.text((30, 30 + 44 * row), line, fill="black", font=font)
+    return image
+
+
+@pytest.mark.parametrize("angle", [-2.2, 0.0, 1.5])
+def test_the_tilt_of_a_drawn_receipt_in_uneven_light_is_found_within_half_a_degree(angle):
+    from PIL import Image
+
+    tilted = np.asarray(draw_receipt().rotate(angle, expand=True, fillcolor="white"))
+    # As in a photo, the light falls off down the page: the bottom is a third darker.
+    shade = np.linspace(1.0, 0.67, tilted.shape[0])[:, None, None]
+    photo = Image.fromarray((tilted * shade).astype(np.uint8))
+    assert find_tilt(photo) == pytest.approx(angle, abs=0.5)
+
+
+@pytest.mark.real_ocr
+@pytest.mark.skipif(sys.platform != "darwin", reason="Apple Vision runs only on macOS")
+def test_apple_vision_reads_a_drawn_receipt(tmp_path):
     path = tmp_path / "receipt.png"
-    image.save(path)
+    draw_receipt().save(path)
 
     text = read_text(path)
     for name in ["EGGS", "MILK", "BANANAS", "BREAD", "TOTAL"]:

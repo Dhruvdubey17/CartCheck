@@ -7,11 +7,16 @@ import re
 import statistics
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import numpy as np
 import ollama
 from pydantic import ValidationError
 
 from cartcheck.receipt import Receipt, check_total, dollars
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 MODEL = "qwen3:4b"
 
@@ -41,6 +46,23 @@ def read_text(image: Path) -> str:
     # shortcut: lines come in Vision's order, not grouped into rows. Group by row if real
     # receipts (M11) show prices split from their names.
     return "\n".join(text for text, _confidence, _box in ocrmac.OCR(str(image)).recognize())
+
+
+# Phone photos of a receipt lie within a few degrees of straight.
+TILTS = np.linspace(-3, 3, 61)
+
+
+def find_tilt(image: Image.Image) -> float:
+    """The angle in degrees, counterclockwise, that the receipt's text is turned by."""
+    small = image.convert("L")
+    small.thumbnail((400, 400))
+    sharpness = []
+    for tilt in TILTS:
+        row_sums = np.asarray(small.rotate(-tilt, fillcolor=255), dtype=float).sum(axis=1)
+        # Level text gives the sharpest steps between rows of ink and the gaps between them.
+        # Steps, not plain variance, so light that fades down the page doesn't drown them out.
+        sharpness.append((np.diff(row_sums) ** 2).sum())
+    return float(TILTS[np.argmax(sharpness)])
 
 
 # What Vision gives for each piece of text: (text, confidence, (x, y, width, height)), all 0 to 1,
