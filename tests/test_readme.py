@@ -72,12 +72,14 @@ def test_a_savings_file_with_baskets_gives_the_mean_and_median(results):
     path = results / "savings.json"
     savings = json.loads(path.read_text())
     savings |= {"people": 3, "baskets_with_a_plan": 20, "baskets": 25}
+    savings |= {"baskets_with_an_unpriced_item": 5, "items_left_out_unpriced": 7}
     savings["percent_cheaper_than_single_store"] = {"mean": 4.31, "median": 3.0}
     path.write_text(json.dumps(savings))
 
     [row] = rows_from(results_block(results), "savings")
     assert "mean 4.3% cheaper, median 3.0% cheaper" in row
     assert "20 of 25 baskets" in row
+    assert "7 items no store had a price for left out of 5 baskets" in row
 
 
 def test_a_readme_without_the_markers_is_refused(tmp_path, results):

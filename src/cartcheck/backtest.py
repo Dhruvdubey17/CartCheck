@@ -275,14 +275,14 @@ def backtest_savings(
 ) -> dict:
     """Plans the week as of the day after each saved receipt from the 10th on, for each person
     with 10 or more, from data up to that receipt's day. Compares each plan's total with the
-    cheapest single store's."""
+    cheapest single store's, on the items some store has a price for."""
     public_days = purchase_days(public)
     everyone_days = purchase_days(con)
     sightings = load_sightings(con, catalog)
     noises = fit_noises(load_sightings(public, catalog), list(catalog))
     bls_cents = load_bls_cents(public, catalog)
 
-    planned = too_few = baskets = nothing_due = unpriced = failures = items_planned = 0
+    planned = too_few = baskets = nothing_due = unpriced = left_out = failures = items_planned = 0
     cheaper = []
     for person in people:
         receipts = con.execute(RECEIPT_DAYS, {"name": person.name}).fetchall()
@@ -331,16 +331,20 @@ def backtest_savings(
                 noises,
                 bls_cents,
             )
-            try:
-                difference = percent_above_single_store(needs, prices, stores, person)
-            except ValueError:
+            # An item no store has a price for can't be compared, so both plans leave it out.
+            priced = [need for need in needs if any(item == need.item_id for item, _ in prices)]
+            if len(priced) < len(needs):
                 unpriced += 1
+                left_out += len(needs) - len(priced)
+            if not priced:
                 continue
+            difference = percent_above_single_store(priced, prices, stores, person)
             if difference is None:
                 failures += 1
                 continue
-            items_planned += len(needs)
-            cheaper.append(-difference)
+            items_planned += len(priced)
+            # 0 - x and not -x, so no difference is saved as 0.0 and not -0.0.
+            cheaper.append(0 - difference)
 
     return {
         "label": "synthetic receipts, not real baskets",
@@ -351,6 +355,7 @@ def backtest_savings(
         "baskets_with_a_plan": len(cheaper),
         "baskets_with_nothing_due": nothing_due,
         "baskets_with_an_unpriced_item": unpriced,
+        "items_left_out_unpriced": left_out,
         "solver_failures": failures,
         "items_planned": items_planned,
         "percent_cheaper_than_single_store": {

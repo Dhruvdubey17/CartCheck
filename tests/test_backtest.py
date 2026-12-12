@@ -342,7 +342,7 @@ def test_savings_plans_the_day_after_each_receipt_from_the_tenth_on_for_people_w
     friend_trips(con, "ana", alternating([7, 7, 7, 7, 7, 7, 7, 7, 7, 7], "12"))
     # 9 receipts: too few.
     friend_trips(con, "ben", alternating([7, 6, 8, 7, 7, 6, 8, 7], "21"), thighs=True)
-    # 10 receipts, but nobody has a price for the thighs, so the plan stops.
+    # 10 receipts, but nobody has a price for the thighs, so the plan leaves them out.
     friend_trips(con, "cal", alternating([6, 8, 7, 7, 6, 8, 7, 7, 7], "12"), thighs=True)
     people = [Person(name, "sunday", (), 0) for name in ("ana", "ben", "cal")]
     stores = [Store("dunnhumby", "1", 10), Store("dunnhumby", "2", 20)]
@@ -356,10 +356,11 @@ def test_savings_plans_the_day_after_each_receipt_from_the_tenth_on_for_people_w
         "people_under_10_receipts": 1,
         "stores": 2,
         "baskets": 3,
-        "baskets_with_a_plan": 2,
+        "baskets_with_a_plan": 3,
         "baskets_with_nothing_due": 0,
         "baskets_with_an_unpriced_item": 1,
+        "items_left_out_unpriced": 1,
         "solver_failures": 0,
-        "items_planned": 4,
+        "items_planned": 6,
         "percent_cheaper_than_single_store": {"mean": 9.091, "median": 9.091},
     }

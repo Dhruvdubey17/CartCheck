@@ -30,6 +30,11 @@ def savings_row(savings: dict) -> list[str]:
     count += " that checked out"
     if savings["baskets"]:
         count += f"; {savings['baskets_with_a_plan']} of {savings['baskets']} baskets got a plan"
+    if savings["items_left_out_unpriced"]:
+        count += (
+            f"; {savings['items_left_out_unpriced']} items no store had a price for left out of "
+            f"{savings['baskets_with_an_unpriced_item']} baskets"
+        )
     return [
         "Savings against the cheapest single store",
         result,
