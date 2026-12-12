@@ -1,0 +1,17 @@
+{
+  "label": "synthetic receipts made without knowledge of the parser, not real receipts",
+  "receipts": 60,
+  "receipts_read": 60,
+  "receipts_saved": 11,
+  "truth_lines": 807,
+  "read_lines": 832,
+  "correct_lines": 635,
+  "total_checks_share": 0.183,
+  "line_precision": 0.763,
+  "line_recall": 0.787,
+  "saved_lines_scored_for_staple": 114,
+  "right_staple_share": 0.789,
+  "redaction_violations": 0,
+  "commit": "398f87c",
+  "date": "2026-12-12"
+}

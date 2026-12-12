@@ -1,4 +1,4 @@
-"""Runs CartCheck from the command line: add, needs, have, plan, fetch, backtest and serve.
+"""Runs CartCheck from the command line: add, needs, have, plan, fetch, backtest, readme, serve.
 
 Takes the arguments, prints the result, and returns the exit code: 0 done, 1 nothing to buy this
 week, 2 an error.
@@ -432,6 +432,7 @@ def main(
         help="public: the models on the public data; reading: the labeled images in receipts/; "
         "savings: plans on the saved receipts",
     )
+    commands.add_parser("readme", help="rewrite the results in README.md from results/*.json")
     serve = commands.add_parser("serve", help="serve the web page to friends on this Wi-Fi")
     serve.add_argument("--host", default="0.0.0.0", help="0.0.0.0 answers on every network")
     serve.add_argument("--port", type=int, default=8000)
@@ -444,6 +445,13 @@ def main(
             from cartcheck import web
 
             web.serve(args.host, args.port, data_dir, read_text, ask_model)
+            return 0
+        if args.command == "readme":
+            # Imported here because the readme module builds on this one.
+            from cartcheck import readme
+
+            readme.update_readme(Path("README.md"), RESULTS)
+            print("Wrote the results in README.md from results/.")
             return 0
         if args.command == "fetch":
             public_data.fetch(data_dir, load_catalog())

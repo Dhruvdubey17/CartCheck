@@ -1,0 +1,14 @@
+{
+  "items": 60,
+  "items_skipped": 2,
+  "products": 1818,
+  "stores": 160,
+  "predictions": 60902,
+  "mape_percent": {
+    "model": 10.252,
+    "last_seen": 12.776
+  },
+  "range_80_coverage": 0.904,
+  "commit": "b974374",
+  "date": "2026-12-05"
+}

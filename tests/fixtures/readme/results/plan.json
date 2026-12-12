@@ -1,0 +1,16 @@
+{
+  "label": "pipeline check on dunnhumby households, not a savings claim",
+  "stores": 5,
+  "households_tried": 266,
+  "households_with_a_plan": 125,
+  "households_with_nothing_due": 0,
+  "households_with_an_unpriced_item": 141,
+  "items_planned": 2663,
+  "solver_failures": 0,
+  "difference_from_single_store_percent": {
+    "mean": -3.904,
+    "median": 0.0
+  },
+  "commit": "b974374",
+  "date": "2026-12-05"
+}

@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from cartcheck import backtest, public_data
+from cartcheck import backtest, public_data, readme
 from cartcheck.cli import load_config, main
 from cartcheck.db import connect, save_receipt
 from cartcheck.receipt import LineItem, Receipt
@@ -479,6 +479,16 @@ def test_backtest_savings_plans_from_the_saved_receipts_with_the_config_s_people
     assert [store.chain for store in stores][:2] == ["Market Basket", "Trader Joe's"]
     assert written == (Path("results"), "savings", {"baskets": 1})
     assert capsys.readouterr().out == "Wrote results/savings.json.\n"
+
+
+def test_readme_rewrites_the_readme_s_results_from_the_results_folder(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(readme, "update_readme", lambda *args: calls.append(args))
+
+    assert main(["readme"]) == 0
+
+    assert calls == [(Path("README.md"), Path("results"))]
+    assert capsys.readouterr().out == "Wrote the results in README.md from results/.\n"
 
 
 def test_a_plan_for_an_earlier_day_uses_only_prices_seen_by_then(golden_data_dir, capsys):
