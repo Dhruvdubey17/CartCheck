@@ -8,6 +8,7 @@ import pytest
 from cartcheck import backtest, public_data, readme
 from cartcheck.cli import load_config, main
 from cartcheck.db import connect, save_receipt
+from cartcheck.read import merge_price_rows
 from cartcheck.receipt import LineItem, Receipt
 
 ROOT = Path(__file__).parent.parent
@@ -107,7 +108,7 @@ def fake_model(changes: dict[str, dict] | None = None):
         if "item_id" in schema["properties"]:
             return json.dumps({"item_id": STAPLES.get(prompt.splitlines()[-1], "other")})
         for chain in CHAINS:
-            if (RECEIPTS / f"{chain}.txt").read_text() in prompt:
+            if merge_price_rows((RECEIPTS / f"{chain}.txt").read_text()) in prompt:
                 answer = json.loads((RECEIPTS / f"{chain}.json").read_text())
                 return json.dumps(answer | (changes or {}).get(chain, {}))
         raise AssertionError("the prompt holds no fixture receipt")

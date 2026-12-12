@@ -22,18 +22,25 @@ MODEL = "qwen3:4b"
 
 PROMPT = """Read this grocery receipt and return it as JSON.
 - lines: one entry per item bought. name: the item text as printed. quantity: how many packs, 1
-  unless the receipt shows a count like "2 @ 0.23". size: the size as printed, like 12CT, 32 OZ or
-  2.14 LB, or "" if there is none. price_cents: the line's price in whole cents (2.99 is 299).
-- When a discount or savings line follows an item, subtract it from that item's price and set
-  on_sale to true.
+  unless the row shows a count like "QTY 2". size: the size as printed, like 12CT, 32 OZ or
+  2.14 LB, or "" if there is none. price_cents: the last price on the item's row, in whole cents
+  (2.99 is 299). on_sale: true when the row ends in ON SALE.
 - Skip payment, card, change, loyalty, rewards, tax summary, subtotal, total and cashier lines.
   They are not items.
 - tax_cents: the sales tax charged, 0 if none. total_cents: the total paid.
 - chain: the store's name. branch: the street address printed at the top.
-- bought_on: the purchase date as YYYY-MM-DD.
+- bought_on: the purchase date as YYYY-MM-DD. A two-digit year like 26 means 2026.
 
 Receipt:
 {text}"""
+
+# A price as Vision reads it: 4.49, $4.49, or with the point read as a comma or followed by a space.
+PRICE = r"\$?(\d+)[.,] ?(\d{2})"
+# A price ending a row, maybe followed by a one-letter tax flag like F or T. One letter only,
+# so a size like 7.25 OZ isn't taken for a price.
+LAST_PRICE = re.compile(PRICE + r"(?: [A-Z])?$")
+# A savings row ends in a price with a minus sign before or after it: 2.10-, -0.60 or - $1.20.
+SAVINGS = re.compile(r"(?:- ?" + PRICE + "|" + PRICE + " ?-)$")
 
 # A run of masking characters, as in VISA ************4821 or XXXXXXXXXXXX7710.
 MASKED_NUMBER = re.compile(r"[X*#]{4,}", re.IGNORECASE)
@@ -86,6 +93,39 @@ def group_into_rows(observations: list[Observation]) -> str:
     )
 
 
+def merge_price_rows(text: str) -> str:
+    """The receipt text with each item on one row ending in what it cost: a count or weight row
+    joins the name above it, and a savings row comes off the price above it."""
+    rows: list[str] = []
+    for row in text.splitlines():
+        above = LAST_PRICE.search(rows[-1]) if rows else None
+        count_or_weight, at, unit_and_paid = row.partition("@")
+        paid = LAST_PRICE.search(unit_and_paid)
+        if at and paid and rows and not above:
+            # Only the price paid, and a weight in brackets, so the model can't take either
+            # the unit price or the weight for the price.
+            count_or_weight = count_or_weight.strip()
+            if count_or_weight.isdigit():
+                count_or_weight = f"QTY {count_or_weight}"
+            else:
+                count_or_weight = f"({count_or_weight})"
+            rows[-1] += f" {count_or_weight} {paid[0]}"
+            continue
+        savings = SAVINGS.search(row)
+        if savings and above:
+            # The model is poor at sums, so the subtraction happens here.
+            dollars_part, cents_part = [part for part in savings.groups() if part is not None]
+            price = int(above[1]) * 100 + int(above[2])
+            sale = price - int(dollars_part) * 100 - int(cents_part)
+            if sale >= 0:
+                start, end = above.span(1)[0], above.span(2)[1]
+                last = rows[-1]
+                rows[-1] = f"{last[:start]}{sale // 100}.{sale % 100:02d}{last[end:]} ON SALE"
+                continue
+        rows.append(row)
+    return "\n".join(rows)
+
+
 def read_text(image: Path) -> str:
     # Imported here because ocrmac, which brings Pillow, installs only on macOS.
     from ocrmac import ocrmac
@@ -111,7 +151,7 @@ def ask_local_model(prompt: str, schema: dict) -> str:
 
 def ask_for_receipt(text: str, ask_model: Callable[[str, dict], str]) -> Receipt:
     """The receipt as the model read it, card lines dropped, total not yet checked."""
-    answer = ask_model(PROMPT.format(text=text), Receipt.model_json_schema())
+    answer = ask_model(PROMPT.format(text=merge_price_rows(text)), Receipt.model_json_schema())
     try:
         receipt = Receipt.model_validate_json(answer)
     except ValidationError as error:

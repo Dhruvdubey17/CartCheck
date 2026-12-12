@@ -10,6 +10,7 @@ from cartcheck.read import (
     ask_local_model,
     find_tilt,
     group_into_rows,
+    merge_price_rows,
     parse_receipt,
     read_text,
 )
@@ -44,8 +45,53 @@ def test_the_prompt_carries_the_receipt_text_and_says_to_skip_card_lines():
     prompts = []
     text = (RECEIPTS / "market_basket.txt").read_text()
     parse_receipt(text, fake_model(json.dumps(fixture_answer("market_basket")), prompts))
-    assert text in prompts[0]
+    assert merge_price_rows(text) in prompts[0]
     assert "card" in prompts[0]
+
+
+@pytest.mark.parametrize(
+    "rows, joined",
+    [
+        ("DIGIORNO PEPPERONI 27.5 OZ\n2 @ 7.59 15.18", "DIGIORNO PEPPERONI 27.5 OZ QTY 2 15.18"),
+        ("BANANAS\n1.92 1b @ 0.59 /1b 1.13", "BANANAS (1.92 1b) 1.13"),
+        ("ORG CUCUMBERS\n2 @ 1.19 2.38 F", "ORG CUCUMBERS QTY 2 2.38 F"),
+        ("KRAFT MAC&CHEESE 7.25 OZ\n4 @ 1.59 6.36", "KRAFT MAC&CHEESE 7.25 OZ QTY 4 6.36"),
+    ],
+)
+def test_a_count_or_weight_row_joins_the_name_above_it_with_only_the_price_paid(rows, joined):
+    assert merge_price_rows(rows) == joined
+
+
+def test_a_count_row_under_an_item_that_already_has_its_price_stays_put():
+    rows = "KRAFT MAC & CHEESE NF $4.47\n3 @ $1.49 ea"
+    assert merge_price_rows(rows) == rows
+
+
+@pytest.mark.parametrize(
+    "item, savings, sale",
+    [
+        ("OSCAR MAYER BACON 16 OZ 6.59", "SC CARD SAVINGS 2.10-", "OSCAR MAYER BACON 16 OZ 4.49"),
+        ("OSCAR MAYER BACON 16 OZ 6.59", "SC CARD SAVINGS 2. 10-", "OSCAR MAYER BACON 16 OZ 4.49"),
+        ("ORG CUCUMBERS QTY 2 2.38 F", "PRIME MEMBER DEAL -0.60", "ORG CUCUMBERS QTY 2 1.78 F"),
+        (
+            "GG 85% GROUND BEEF NF $6.69",
+            "Target Circle Deal - $1.20",
+            "GG 85% GROUND BEEF NF $5.49",
+        ),
+    ],
+)
+def test_a_savings_row_comes_off_the_price_above_it(item, savings, sale):
+    assert merge_price_rows(f"{item}\n{savings}\nCOKE 9.29") == f"{sale} ON SALE\nCOKE 9.29"
+
+
+def test_a_weighed_item_with_savings_ends_on_its_price_after_savings():
+    rows = "GROUND BEEF 85/15\n1.79 lb @ 7.59 / lb 13.59\nSC CARD SAVINGS 1.00-"
+    assert merge_price_rows(rows) == "GROUND BEEF 85/15 (1.79 lb) 12.59 ON SALE"
+
+
+def test_a_savings_row_bigger_than_the_price_above_stays_as_it_is():
+    rows = "CILANTRO 0.99\nSC CARD SAVINGS 2.10-"
+    assert merge_price_rows(rows) == rows
 
 
 def test_a_model_answer_that_is_not_json_is_rejected():
