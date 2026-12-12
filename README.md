@@ -52,11 +52,11 @@ Every number here is written by `cartcheck readme` from the files in `results/`,
 | Next regular price, mean absolute percentage error | 10.25% | same as last seen: 12.78% | 60,902 held-out regular prices, 1,818 products, 160 stores, 60 items | dunnhumby households (public data) | `results/prices.json` (b974374, 2026-12-05) |
 | Price 80% range, share that held | 90.4% | should hold 80% | 60,902 held-out regular prices, 1,818 products, 160 stores, 60 items | dunnhumby households (public data) | `results/prices.json` (b974374, 2026-12-05) |
 | Plan against the cheapest single store (negative is cheaper) | mean -3.9%, median +0.0% | the cheapest single store | 125 of 266 households got a plan; 141 stopped on an item with no price | pipeline check on dunnhumby households, not a savings claim | `results/plan.json` (b974374, 2026-12-05) |
-| Receipts whose total checked out | 11 of 60 receipts (18.3%) | no simple rule | 60 receipt images | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (398f87c, 2026-12-12) |
-| Lines read right (precision, recall) | 0.763, 0.787 | no simple rule | 635 right of 832 read and 807 printed | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (398f87c, 2026-12-12) |
-| Saved lines matched to the right staple | 78.9% | no simple rule | 114 saved lines | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (398f87c, 2026-12-12) |
-| Card-like numbers in saved lines | 0 | no simple rule | 11 saved receipts | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (398f87c, 2026-12-12) |
-| Savings against the cheapest single store | No savings number | the cheapest single store | none of 4 people had 10 receipts that checked out | synthetic receipts, not real baskets | `results/savings.json` (398f87c, 2026-12-12) |
+| Receipts whose total checked out | 49 of 60 receipts (81.7%) | no simple rule | 60 receipt images | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
+| Lines read right (precision, recall) | 0.957, 0.962 | no simple rule | 776 right of 811 read and 807 printed | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
+| Saved lines matched to the right staple | 77.0% | no simple rule | 612 saved lines | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
+| Card-like numbers in saved lines | 0 | no simple rule | 49 saved receipts | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
+| Savings against the cheapest single store | mean 0.0% cheaper, median 0.0% cheaper | the cheapest single store | 3 of 4 people had 10 receipts that checked out; 13 of 13 baskets got a plan; 28 items no store had a price for left out of 11 baskets | synthetic receipts, not real baskets | `results/savings.json` (4c4d71a, 2026-12-12) |
 <!-- results:end -->
 
 ## How it works
@@ -87,7 +87,7 @@ Plan (`plan.py`). An integer program in PuLP, solved by CBC. Each needed item is
 - Reading: a local model behind a strict schema and a total check, not a hosted service. Receipt photos stay on the Mac. The model is often wrong, so its output is treated as untrusted: anything off the schema is rejected, card-like numbers are dropped, and a receipt whose lines don't add up is refused instead of saved with wrong lines.
 - Storage: DuckDB, one file with no server. The public data loads into the same table shapes as the receipts, so one query serves both. Money is whole cents everywhere.
 - Price fallbacks: an item never seen at a branch still gets a price, from the most specific source available, and the plan prints which one. A plan can then cover stores nobody has shopped at yet without hiding where its numbers came from.
-- Measuring reading: there were no real receipts yet, so the reading numbers come from synthetic receipt images made without knowledge of the parser, with ground truth for every line. When the first run showed the price column read apart from the names, the fix (straightening and row grouping) had its settings chosen before looking at the scores. Earlier, a prompt rewording tuned on a few made-up receipts was reverted rather than kept.
+- Measuring reading: there were no real receipts yet, so the reading numbers come from synthetic receipt images made without knowledge of the parser, with ground truth for every line. When the first run showed the price column read apart from the names, the fix (straightening and row grouping) had its settings chosen before looking at the scores. Earlier, a prompt rewording tuned on a few made-up receipts was reverted rather than kept. The second fix (joining each "2 @" or weight row to its item and taking savings rows off in code, so the model only copies a price) was built while looking at some of the synthetic receipts, so the reading numbers are not fully held out.
 - The web page: Python's own `http.server`, served from the Mac on the local Wi-Fi, with a key per person and no accounts or hosting. It added no Python dependency.
 
 ## Data sources and credits
@@ -108,7 +108,9 @@ Plan (`plan.py`). An integer program in PuLP, solved by CBC. Each needed item is
 
 - Prices come only from receipts and published averages. There's no live store price feed, so a price can be weeks old. The plan always says how old.
 - Reading receipts needs a Mac (Apple Vision). Everything else runs anywhere.
-- Reading is unreliable so far. On the synthetic receipts most totals don't check out (see Results). In the failures looked at, a "2 @" quantity line was read as a second item. Many photos are refused and a person needs more of them to reach enough saved receipts. Each receipt is a local model call, which is slow.
+- Reading still refuses some receipts (see Results). In the failures looked at, Vision misread a digit in a price or in the total, so the lines didn't add up and nothing wrong was saved. Each receipt is a local model call, which is slow.
+- On the synthetic receipts the plan never beat the cheapest single store. The receipts were made with one chain cheapest on nearly everything, and a second stop's time cost more than it saved. Real prices may differ.
+- Some staples get no price per catalog unit: bell peppers sold by the each against a price per pound, ramen sold by the pack. The savings check leaves those out of both plans, and `plan` stops until they have a price.
 - Buying is treated as using, so a stock-up stretches the estimate, and an item bought once months ago shows up every week until it's bought again.
 - The population prior can outweigh a person's own history: someone who buys an item every week can still be predicted the population's longer gap, so it may not make the list.
 - Both 80% ranges held more often than 80% in the backtests (see Results), so they are wider than they claim. On a person's receipts the price ranges are wider still, because the noise is fit on public data that mixes brands and sizes.

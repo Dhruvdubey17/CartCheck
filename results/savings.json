@@ -4,15 +4,16 @@
   "people_under_10_receipts": 1,
   "stores": 5,
   "baskets": 13,
-  "baskets_with_a_plan": 2,
+  "baskets_with_a_plan": 13,
   "baskets_with_nothing_due": 0,
   "baskets_with_an_unpriced_item": 11,
+  "items_left_out_unpriced": 28,
   "solver_failures": 0,
-  "items_planned": 15,
+  "items_planned": 124,
   "percent_cheaper_than_single_store": {
     "mean": 0.0,
-    "median": -0.0
+    "median": 0.0
   },
-  "commit": "e120f3c",
+  "commit": "4c4d71a",
   "date": "2026-12-12"
 }
