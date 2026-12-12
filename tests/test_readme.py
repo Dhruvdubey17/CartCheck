@@ -58,7 +58,7 @@ def test_every_result_from_synthetic_receipts_is_labeled_synthetic(results):
     assert all("synthetic" in row for row in rows)
     assert "11 of 60 receipts" in block
     assert "0.763" in block and "0.787" in block
-    assert "78.9% of 114" in block
+    assert "78.9%" in block and "114 saved lines" in block
 
 
 def test_a_savings_file_with_no_baskets_says_plainly_there_is_no_savings_number(results):

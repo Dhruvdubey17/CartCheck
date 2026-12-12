@@ -31,7 +31,7 @@ def savings_row(savings: dict) -> list[str]:
     if savings["baskets"]:
         count += f"; {savings['baskets_with_a_plan']} of {savings['baskets']} baskets got a plan"
     return [
-        "Plan against the cheapest single store",
+        "Savings against the cheapest single store",
         result,
         "the cheapest single store",
         count,
@@ -59,7 +59,7 @@ def results_block(results: Path) -> str:
         ["Measure", "Result", "Simple rule", "Count", "Data", "From"],
         ["---"] * 6,
         [
-            "Run-out date, mean error",
+            "Run-out date, mean absolute error",
             f"{cycles['mae_days']['model']:.1f} days",
             f"same as the last gap: {cycles['mae_days']['last_gap']:.1f} days; "
             f"the person's average gap: {cycles['mae_days']['average_gap']:.1f} days",
@@ -76,7 +76,7 @@ def results_block(results: Path) -> str:
             source("cycles", cycles),
         ],
         [
-            "Next regular price, mean error",
+            "Next regular price, mean absolute percentage error",
             f"{prices['mape_percent']['model']:.2f}%",
             f"same as last seen: {prices['mape_percent']['last_seen']:.2f}%",
             sightings,
@@ -104,7 +104,7 @@ def results_block(results: Path) -> str:
             "Receipts whose total checked out",
             f"{reading['receipts_saved']} of {reading['receipts']} receipts "
             f"({reading['total_checks_share']:.1%})",
-            "none",
+            "no simple rule",
             f"{reading['receipts']} receipt images",
             reading["label"],
             source("reading", reading),
@@ -112,7 +112,7 @@ def results_block(results: Path) -> str:
         [
             "Lines read right (precision, recall)",
             f"{reading['line_precision']:.3f}, {reading['line_recall']:.3f}",
-            "none",
+            "no simple rule",
             f"{reading['correct_lines']} right of {reading['read_lines']} read and "
             f"{reading['truth_lines']} printed",
             reading["label"],
@@ -120,18 +120,16 @@ def results_block(results: Path) -> str:
         ],
         [
             "Saved lines matched to the right staple",
-            "no number, no line was saved"
-            if staple is None
-            else f"{staple:.1%} of {reading['saved_lines_scored_for_staple']}",
-            "none",
+            "no number, no line was saved" if staple is None else f"{staple:.1%}",
+            "no simple rule",
             f"{reading['saved_lines_scored_for_staple']} saved lines",
             reading["label"],
             source("reading", reading),
         ],
         [
-            "Card or loyalty numbers in saved lines",
+            "Card-like numbers in saved lines",
             str(reading["redaction_violations"]),
-            "none",
+            "no simple rule",
             f"{reading['receipts_saved']} saved receipts",
             reading["label"],
             source("reading", reading),
