@@ -11,12 +11,14 @@ from cartcheck.backtest import (
     backtest_prices,
     backtest_reading,
     backtest_savings,
+    percent_above_single_store,
 )
 from cartcheck.catalog import load_catalog
-from cartcheck.cycles import population_prior, predict_run_out
+from cartcheck.cycles import RunOut, population_prior, predict_run_out
 from cartcheck.db import connect
+from cartcheck.needs import Need
 from cartcheck.plan import Person, Store
-from cartcheck.prices import Z_80, fit_noise, predictive_variance, run_filter
+from cartcheck.prices import Z_80, Price, fit_noise, predictive_variance, run_filter
 
 START = date(2017, 1, 1)
 
@@ -363,4 +365,31 @@ def test_savings_plans_the_day_after_each_receipt_from_the_tenth_on_for_people_w
         "solver_failures": 0,
         "items_planned": 6,
         "percent_cheaper_than_single_store": {"mean": 9.091, "median": 9.091},
+        "percent_cheaper_on_groceries_alone": {"mean": 9.091, "median": 9.091},
     }
+
+
+def test_the_plan_is_compared_with_one_store_counting_time_and_on_groceries_alone():
+    day = date(2026, 12, 6)
+    run_out = RunOut(median=day, low=day, high=day)
+    needs = [Need("eggs", 1, 12.0, run_out), Need("milk", 2, 2.0, run_out)]
+    far, near_1, near_2 = Store("x", "far", 60), Store("x", "near 1", 10), Store("x", "near 2", 10)
+    # Cents per egg and per gallon at each store.
+    cents = {far: (25, 200), near_1: (30, 800), near_2: (100, 260)}
+    prices = {
+        (item, (store.chain, store.branch)): Price(price, price, price, "seen here", day)
+        for store, pair in cents.items()
+        for item, price in zip(["eggs", "milk"], pair, strict=True)
+    }
+    # At $12 an hour a stop costs 1200 at the far store and 200 at a near one.
+    person = Person("ana", "sunday", (), 1200)
+
+    with_time, groceries_alone = percent_above_single_store(
+        needs, prices, [far, near_1, near_2], person
+    )
+
+    # One store: the far one, 300 + 400 groceries and 1200 of time, 1900. The plan: eggs at
+    # near 1 and milk at near 2, 360 + 520 groceries and 400 of time, 1280. Counting time the
+    # plan is 32.6% cheaper, but its groceries alone cost 880 against 700, 25.7% more.
+    assert with_time == pytest.approx(100 * (1280 - 1900) / 1900)
+    assert groceries_alone == pytest.approx(100 * (880 - 700) / 700)

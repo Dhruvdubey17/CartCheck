@@ -154,16 +154,22 @@ def percent_above_single_store(
     prices: Prices,
     stores: list[Store],
     person: Person,
-) -> float | None:
-    """How much more, in percent, the plan costs than the cheapest single store. None when the
-    solver finds no plan. Raises ValueError when no store has a price for a needed item."""
+) -> tuple[float, float] | None:
+    """How much more, in percent, the plan costs than the cheapest single store: counting the
+    person's time, as the plan does, and on groceries alone. None when the solver finds no plan.
+    Raises ValueError when no store has a price for a needed item."""
     plan = cheapest_plan(
         needs, prices, stores, list(person.subscriptions), person.cents_per_hour, PLAN_STOPS
     )
     single = cheapest_plan(needs, prices, stores, [], person.cents_per_hour, 1)
     if plan is None or single is None:
         return None
-    return 100 * (plan.total_cents - single.total_cents) / single.total_cents
+    # The plan may spend more on groceries to save a long trip, so the fair comparison counts time.
+    plan_cost = plan.total_cents + plan.time_cents
+    single_cost = single.total_cents + single.time_cents
+    with_time = 100 * (plan_cost - single_cost) / single_cost
+    groceries_alone = 100 * (plan.total_cents - single.total_cents) / single.total_cents
+    return with_time, groceries_alone
 
 
 BUSIEST_STORES = """
@@ -241,7 +247,8 @@ def backtest_plan(
             failures += 1
             continue
         items_planned += len(needs)
-        differences.append(difference)
+        with_time, _ = difference
+        differences.append(with_time)
 
     return {
         "label": "pipeline check on dunnhumby households, not a savings claim",
@@ -274,8 +281,9 @@ def backtest_savings(
     stores: list[Store],
 ) -> dict:
     """Plans the week as of the day after each saved receipt from the 10th on, for each person
-    with 10 or more, from data up to that receipt's day. Compares each plan's total with the
-    cheapest single store's, on the items some store has a price for."""
+    with 10 or more, from data up to that receipt's day. Compares each plan's cost with the
+    cheapest single store's, counting time and on groceries alone, on the items some store has a
+    price for."""
     public_days = purchase_days(public)
     everyone_days = purchase_days(con)
     sightings = load_sightings(con, catalog)
@@ -283,7 +291,7 @@ def backtest_savings(
     bls_cents = load_bls_cents(public, catalog)
 
     planned = too_few = baskets = nothing_due = unpriced = left_out = failures = items_planned = 0
-    cheaper = []
+    cheaper, cheaper_groceries = [], []
     for person in people:
         receipts = con.execute(RECEIPT_DAYS, {"name": person.name}).fetchall()
         if len(receipts) < MIN_BASKETS:
@@ -343,8 +351,10 @@ def backtest_savings(
                 failures += 1
                 continue
             items_planned += len(priced)
+            with_time, groceries_alone = difference
             # 0 - x and not -x, so no difference is saved as 0.0 and not -0.0.
-            cheaper.append(0 - difference)
+            cheaper.append(0 - with_time)
+            cheaper_groceries.append(0 - groceries_alone)
 
     return {
         "label": "synthetic receipts, not real baskets",
@@ -361,6 +371,10 @@ def backtest_savings(
         "percent_cheaper_than_single_store": {
             "mean": round(mean(cheaper), 3) if cheaper else None,
             "median": round(median(cheaper), 3) if cheaper else None,
+        },
+        "percent_cheaper_on_groceries_alone": {
+            "mean": round(mean(cheaper_groceries), 3) if cheaper_groceries else None,
+            "median": round(median(cheaper_groceries), 3) if cheaper_groceries else None,
         },
     }
 

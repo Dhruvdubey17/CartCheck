@@ -49,6 +49,7 @@ def test_each_number_sits_next_to_its_simple_rule_its_count_and_its_file(results
     assert "-3.9%" in plan and "0.0%" in plan
     assert "125 of 266 households" in plan and "141" in plan
     assert "not a savings claim" in plan
+    assert "time counted" in plan
 
 
 def test_every_result_from_synthetic_receipts_is_labeled_synthetic(results):
@@ -74,10 +75,13 @@ def test_a_savings_file_with_baskets_gives_the_mean_and_median(results):
     savings |= {"people": 3, "baskets_with_a_plan": 20, "baskets": 25}
     savings |= {"baskets_with_an_unpriced_item": 5, "items_left_out_unpriced": 7}
     savings["percent_cheaper_than_single_store"] = {"mean": 4.31, "median": 3.0}
+    savings["percent_cheaper_on_groceries_alone"] = {"mean": -1.24, "median": 0.0}
     path.write_text(json.dumps(savings))
 
     [row] = rows_from(results_block(results), "savings")
+    assert "time counted" in row
     assert "mean 4.3% cheaper, median 3.0% cheaper" in row
+    assert "groceries alone: mean -1.2% cheaper, median 0.0% cheaper" in row
     assert "20 of 25 baskets" in row
     assert "7 items no store had a price for left out of 5 baskets" in row
 

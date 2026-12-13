@@ -21,10 +21,15 @@ def source(name: str, numbers: dict) -> str:
 
 def savings_row(savings: dict) -> list[str]:
     cheaper = savings["percent_cheaper_than_single_store"]
+    groceries = savings["percent_cheaper_on_groceries_alone"]
     if cheaper["mean"] is None:
         result = "No savings number"
     else:
-        result = f"mean {cheaper['mean']:.1f}% cheaper, median {cheaper['median']:.1f}% cheaper"
+        result = (
+            f"mean {cheaper['mean']:.1f}% cheaper, median {cheaper['median']:.1f}% cheaper; "
+            f"groceries alone: mean {groceries['mean']:.1f}% cheaper, "
+            f"median {groceries['median']:.1f}% cheaper"
+        )
     people = savings["people"] + savings["people_under_10_receipts"]
     count = f"{savings['people'] or 'none'} of {people} people had {MIN_RECEIPTS} receipts"
     count += " that checked out"
@@ -36,7 +41,7 @@ def savings_row(savings: dict) -> list[str]:
             f"{savings['baskets_with_an_unpriced_item']} baskets"
         )
     return [
-        "Savings against the cheapest single store",
+        "Savings against the cheapest single store, time counted",
         result,
         "the cheapest single store",
         count,
@@ -97,7 +102,7 @@ def results_block(results: Path) -> str:
             source("prices", prices),
         ],
         [
-            "Plan against the cheapest single store (negative is cheaper)",
+            "Plan against the cheapest single store, time counted (negative is cheaper)",
             f"mean {difference['mean']:+.1f}%, median {difference['median']:+.1f}%",
             "the cheapest single store",
             f"{plan['households_with_a_plan']} of {plan['households_tried']} households got a "
