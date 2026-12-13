@@ -8,9 +8,9 @@
   "items_planned": 2663,
   "solver_failures": 0,
   "difference_from_single_store_percent": {
-    "mean": -3.904,
+    "mean": -0.975,
     "median": 0.0
   },
-  "commit": "b974374",
-  "date": "2026-12-05"
+  "commit": "39d19dc",
+  "date": "2026-12-13"
 }

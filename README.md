@@ -47,16 +47,16 @@ Every number here is written by `cartcheck readme` from the files in `results/`,
 <!-- results:start -->
 | Measure | Result | Simple rule | Count | Data | From |
 | --- | --- | --- | --- | --- | --- |
-| Run-out date, mean absolute error | 33.5 days | same as the last gap: 45.5 days; the person's average gap: 40.5 days | 24,894 held-out gaps, 2,047 households, 61 items | dunnhumby households (public data) | `results/cycles.json` (b974374, 2026-12-05) |
-| Run-out 80% range, share that held | 86.8% | should hold 80% | 24,894 held-out gaps, 2,047 households, 61 items | dunnhumby households (public data) | `results/cycles.json` (b974374, 2026-12-05) |
-| Next regular price, mean absolute percentage error | 10.25% | same as last seen: 12.78% | 60,902 held-out regular prices, 1,818 products, 160 stores, 60 items | dunnhumby households (public data) | `results/prices.json` (b974374, 2026-12-05) |
-| Price 80% range, share that held | 90.4% | should hold 80% | 60,902 held-out regular prices, 1,818 products, 160 stores, 60 items | dunnhumby households (public data) | `results/prices.json` (b974374, 2026-12-05) |
-| Plan against the cheapest single store (negative is cheaper) | mean -3.9%, median +0.0% | the cheapest single store | 125 of 266 households got a plan; 141 stopped on an item with no price | pipeline check on dunnhumby households, not a savings claim | `results/plan.json` (b974374, 2026-12-05) |
+| Run-out date, mean absolute error | 33.5 days | same as the last gap: 45.5 days; the person's average gap: 40.5 days | 24,894 held-out gaps, 2,047 households, 61 items | dunnhumby households (public data) | `results/cycles.json` (39d19dc, 2026-12-13) |
+| Run-out 80% range, share that held | 86.8% | should hold 80% | 24,894 held-out gaps, 2,047 households, 61 items | dunnhumby households (public data) | `results/cycles.json` (39d19dc, 2026-12-13) |
+| Next regular price, mean absolute percentage error | 10.25% | same as last seen: 12.78% | 60,902 held-out regular prices, 1,818 products, 160 stores, 60 items | dunnhumby households (public data) | `results/prices.json` (39d19dc, 2026-12-13) |
+| Price 80% range, share that held | 90.4% | should hold 80% | 60,902 held-out regular prices, 1,818 products, 160 stores, 60 items | dunnhumby households (public data) | `results/prices.json` (39d19dc, 2026-12-13) |
+| Plan against the cheapest single store, time counted (negative is cheaper) | mean -1.0%, median +0.0% | the cheapest single store | 125 of 266 households got a plan; 141 stopped on an item with no price | pipeline check on dunnhumby households, not a savings claim | `results/plan.json` (39d19dc, 2026-12-13) |
 | Receipts whose total checked out | 49 of 60 receipts (81.7%) | no simple rule | 60 receipt images | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
 | Lines read right (precision, recall) | 0.957, 0.962 | no simple rule | 776 right of 811 read and 807 printed | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
 | Saved lines matched to the right staple | 77.0% | no simple rule | 612 saved lines | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
 | Card-like numbers in saved lines | 0 | no simple rule | 49 saved receipts | synthetic receipts made without knowledge of the parser, not real receipts | `results/reading.json` (e120f3c, 2026-12-12) |
-| Savings against the cheapest single store | mean 0.0% cheaper, median 0.0% cheaper | the cheapest single store | 3 of 4 people had 10 receipts that checked out; 13 of 13 baskets got a plan; 28 items no store had a price for left out of 11 baskets | synthetic receipts, not real baskets | `results/savings.json` (4c4d71a, 2026-12-12) |
+| Savings against the cheapest single store, time counted | mean 0.0% cheaper, median 0.0% cheaper; groceries alone: mean 0.0% cheaper, median 0.0% cheaper | the cheapest single store | 3 of 4 people had 10 receipts that checked out; 13 of 13 baskets got a plan; 28 items no store had a price for left out of 11 baskets | synthetic receipts, not real baskets | `results/savings.json` (39d19dc, 2026-12-13) |
 <!-- results:end -->
 
 ## How it works
