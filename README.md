@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Dhruvdubey17/CartCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhruvdubey17/CartCheck/actions/workflows/ci.yml)
 
-Snap your grocery receipts, and CartCheck tells you what you'll run out of this week and the cheapest way to buy it across the stores near you.
+CartCheck reads your grocery receipts and tells you what you'll run out of this week and the cheapest way to buy it at the stores near you.
 
 <!-- Demo GIF: docs/demo.gif goes here. -->
 
@@ -17,7 +17,7 @@ ollama pull qwen3:4b
 mkdir -p data && cp config.example.toml data/config.toml
 ```
 
-Edit `data/config.toml`: one `[[people]]` entry per person (name, shop day, subscriptions, what an hour of their time is worth), plus the stores and delivery subscriptions. The example has the branches nearest Northeastern. Nothing in `data/` is ever committed.
+Edit `data/config.toml`: one `[[people]]` entry per person (name, shop day, subscriptions, what an hour of their time is worth), plus the stores and delivery subscriptions. The example has the branches nearest Northeastern. `data/` is in `.gitignore`, so none of it is ever committed.
 
 ```
 uv run cartcheck fetch                       # download the public data into data/public.duckdb
@@ -42,7 +42,7 @@ The page shows this week's plan, what's running low (with "Still have some"), an
 
 ## Results
 
-Every number here is written by `cartcheck readme` from the files in `results/`, which `cartcheck backtest` writes with the data counts, the commit and the date. The run-out and price rows are backtests on public dunnhumby data. The reading and savings rows are on synthetic receipts, not real ones.
+`cartcheck readme` writes this table from the files in `results/`, and `cartcheck backtest` writes those files with the data counts, the commit and the date. The run-out, price and plan rows are backtests on public dunnhumby data. The reading and savings rows come from synthetic receipts.
 
 <!-- results:start -->
 | Measure | Result | Simple rule | Count | Data | From |
@@ -71,7 +71,7 @@ needs + prices + config (stores, subscriptions, time per stop) -> plan (what to 
 
 One module per stage, in `src/cartcheck/`. The staples are listed in `catalog.toml`, each with a unit, a shelf life, and the public data's product types that count as it.
 
-Reading (`read.py`, `match.py`). Apple Vision reads the photo. The text is straightened and grouped into the rows printed on the receipt, then `qwen3:4b` turns it into JSON that must fit a strict schema: whole cents, no field for card or loyalty numbers. The lines and tax must match the printed total to within rounding, or the receipt isn't saved and `add` prints the lines and the gap. Each new (chain, name) pair is matched to a catalog staple once by the model, whose answer must be a catalog id or `other`, and cached.
+Reading (`read.py`, `match.py`). Apple Vision reads the photo. The text is straightened and grouped into the rows printed on the receipt. Code then joins each count or weight row (the "2 @" and "lb @" rows) to the item above it and takes each savings row off the price above it, so the model only has to copy prices. `qwen3:4b` turns the text into JSON that must fit a strict schema: whole cents, no field for card or loyalty numbers. The lines and tax must match the printed total to within rounding, or the receipt isn't saved and `add` prints the lines and the gap. Each new (chain, name) pair is matched to a catalog staple once by the model, whose answer must be a catalog id or `other`, and cached.
 
 Run-out (`cycles.py`). Use is measured in days per pack: the gap between two purchases divided by the packs bought at the first. Days per pack follows a gamma distribution with a shape per item and a rate that has a gamma prior. Both come from everyone's purchases of that item, by method of moments. The update is conjugate, so the next pack's length is a beta prime distribution and its median and 80% range are exact. With few purchases the estimate leans on the population and with many it leans on the person, which is partial pooling. "Still have some" on day t conditions the prediction on the pack lasting past t, so it can only push the date later. An item is on this week's list when its median run-out falls before the shop after next, in enough packs to reach that shop, capped by its shelf life.
 
@@ -81,13 +81,14 @@ Plan (`plan.py`). An integer program in PuLP, solved by CBC. Each needed item is
 
 ## Design decisions
 
-- Run-out: a conjugate gamma model with a beta prime prediction, not a fitted machine learning model. A person with one purchase gets the population's answer, the 80% range comes out exact in a few lines of SciPy, and every step can be checked by hand.
-- Prices: a local level Kalman filter in log price, not the last price seen. Receipts see a store's price only now and then, and the filter gives a range that grows with the time since. Working in logs makes a change a percentage, so cheap and expensive items share one model. The last price seen is the simple rule in the results table.
-- Plan: an integer program, not the cheapest store per item. Visiting a store costs time and a delivery fee depends on the order total, and those are yes-or-no choices that a per-item pick can't weigh.
-- Reading: a local model behind a strict schema and a total check, not a hosted service. Receipt photos stay on the Mac. The model is often wrong, so its output is treated as untrusted: anything off the schema is rejected, card-like numbers are dropped, and a receipt whose lines don't add up is refused instead of saved with wrong lines.
+- Run-out: a conjugate gamma model with a beta prime prediction, chosen over a fitted machine learning model because a person with one purchase still gets the population's answer, the 80% range comes out exact in a few lines of SciPy, and every step can be checked by hand.
+- Prices: a local level Kalman filter in log price. Receipts see a store's price only now and then, and the filter gives a range that grows with the time since. Working in logs makes a change a percentage, so cheap and expensive items share one model. The last price seen is the simple rule it's measured against in Results.
+- Plan: an integer program. Picking the cheapest store for each item can't weigh the time a visit costs or a delivery fee that depends on the order total, because those are yes-or-no choices across the whole order.
+- Savings: the plan is compared with the cheapest single store counting the person's time, since that's what the plan minimizes. A plan can spend a little more on groceries to skip a long trip, so the groceries-only figure is shown next to it.
+- Reading: a local model behind a strict schema and a total check, so receipt photos stay on the Mac. The model is often wrong, so its output is treated as untrusted: anything off the schema is rejected, card-like numbers are dropped, and a receipt whose lines don't add up isn't saved. It also took unit prices for line totals and skipped savings rows, so that arithmetic happens in code before the model sees the text.
 - Storage: DuckDB, one file with no server. The public data loads into the same table shapes as the receipts, so one query serves both. Money is whole cents everywhere.
-- Price fallbacks: an item never seen at a branch still gets a price, from the most specific source available, and the plan prints which one. A plan can then cover stores nobody has shopped at yet without hiding where its numbers came from.
-- Measuring reading: there were no real receipts yet, so the reading numbers come from synthetic receipt images made without knowledge of the parser, with ground truth for every line. When the first run showed the price column read apart from the names, the fix (straightening and row grouping) had its settings chosen before looking at the scores. Earlier, a prompt rewording tuned on a few made-up receipts was reverted rather than kept. The second fix (joining each "2 @" or weight row to its item and taking savings rows off in code, so the model only copies a price) was built while looking at some of the synthetic receipts, so the reading numbers are not fully held out.
+- Price fallbacks: an item never seen at a branch still gets a price from the most specific source available, and the plan prints which one, so a plan can cover stores nobody has shopped at yet and still show where each number came from.
+- Measuring reading: there were no real receipts yet, so the reading numbers come from synthetic receipt images made without knowledge of the parser, with ground truth for every line. A prompt rewording tuned on a few made-up receipts was reverted. When the first run showed the price column read apart from the names, the fix (straightening and row grouping) had its settings chosen before looking at the scores. The second fix, doing the sums in code, was built while looking at some of the synthetic receipts, so the reading numbers aren't fully held out.
 - The web page: Python's own `http.server`, served from the Mac on the local Wi-Fi, with a key per person and no accounts or hosting. It added no Python dependency.
 
 ## Data sources and credits
@@ -109,12 +110,11 @@ Plan (`plan.py`). An integer program in PuLP, solved by CBC. Each needed item is
 - Prices come only from receipts and published averages. There's no live store price feed, so a price can be weeks old. The plan always says how old.
 - Reading receipts needs a Mac (Apple Vision). Everything else runs anywhere.
 - Reading still refuses some receipts (see Results). In the failures looked at, Vision misread a digit in a price or in the total, so the lines didn't add up and nothing wrong was saved. Each receipt is a local model call, which is slow.
-- On the synthetic receipts the plan never beat the cheapest single store. The receipts were made with one chain cheapest on nearly everything, and a second stop's time cost more than it saved. Real prices may differ.
-- Some staples get no price per catalog unit: bell peppers sold by the each against a price per pound, ramen sold by the pack. The savings check leaves those out of both plans, and `plan` stops until they have a price.
+- On the synthetic receipts the plan never beat the cheapest single store. The receipts were made with one chain cheapest on nearly everything, and a second stop's time cost more than it saved, so this says nothing yet about real stores.
 - Buying is treated as using, so a stock-up stretches the estimate, and an item bought once months ago shows up every week until it's bought again.
 - The population prior can outweigh a person's own history: someone who buys an item every week can still be predicted the population's longer gap, so it may not make the list.
 - Both 80% ranges held more often than 80% in the backtests (see Results), so they are wider than they claim. On a person's receipts the price ranges are wider still, because the noise is fit on public data that mixes brands and sizes.
-- One needed item that has no price at any store stops the whole plan. Chicken thighs and deli turkey, for example, have no package size in the public data and no BLS series.
+- One needed item that no store has a price for stops the whole plan. Some staples can't be priced per catalog unit: chicken thighs and deli turkey have no package size in the public data and no BLS series, bell peppers sell by the each against a price per pound, and ramen sells by the pack. The savings check leaves such items out of both plans instead of stopping.
 - The public backtests use one US retailer's loyalty-card households, not Boston students.
 - Delivery fees and markups are copied from the providers' pages on a stated date and change without notice. A figure a provider doesn't publish is left at 0 in the example config.
 - The web page is plain HTTP. Keys and photos cross the Wi-Fi unencrypted, which may be fine on a home network but not on shared campus Wi-Fi.
